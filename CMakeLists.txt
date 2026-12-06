@@ -132,13 +132,18 @@ target_include_directories(simopt_core PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(simopt_core PRIVATE $<BUILD_INTERFACE:simopt_options>)
 
+# ---- the gallery of inverse problems (header-only, examples/gallery): used by the program and tests
+add_library(simopt_gallery INTERFACE)
+target_include_directories(simopt_gallery INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/examples/gallery)
+target_link_libraries(simopt_gallery INTERFACE simopt_core)
+
 # ---- application layer: JSON configuration, presets, output ----
 if(SIMOPT_BUILD_APP)
   add_library(simopt_app src/app/presets.cpp src/app/config.cpp src/app/builder.cpp src/app/runner.cpp)
   add_library(SimOpt::app ALIAS simopt_app)
   target_link_libraries(simopt_app PUBLIC simopt_core nlohmann_json::nlohmann_json simopt_options)
-  add_executable(simopt apps/simopt/main.cpp)
-  target_link_libraries(simopt PRIVATE simopt_app)
+  add_executable(simopt apps/simopt/main.cpp apps/simopt/gallery.cpp)
+  target_link_libraries(simopt PRIVATE simopt_app simopt_gallery)
 endif()
 
 if(SIMOPT_BUILD_TESTS)

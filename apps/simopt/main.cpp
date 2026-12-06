@@ -3,7 +3,8 @@
 //   simopt run <config.json> [--set key.sub=value ...] [--out DIR] [--quiet]
 //   simopt resolve <config.json> [--set ...]          print the fully resolved configuration
 //   simopt check-gradient <config.json> [--set ...]   adjoint gradient vs finite differences at z0
-//   simopt defaults <preset> <ode|laplace> <gd|igd|ibfgs>
+//   simopt defaults <preset> <problem> <gd|igd|ibfgs>
+//   simopt problems                                  list the problem types
 //   simopt version
 #include <cstdio>
 #include <fstream>
@@ -15,6 +16,10 @@
 #include "simopt/app/runner.hpp"
 #include "simopt/version.hpp"
 
+namespace simopt::app {
+void registerGallery();  // gallery.cpp
+}
+
 namespace {
 
 using simopt::app::json;
@@ -25,7 +30,8 @@ int usage() {
                "  simopt run <config.json> [--set key.sub=value ...] [--out DIR] [--quiet]\n"
                "  simopt resolve <config.json> [--set ...]\n"
                "  simopt check-gradient <config.json> [--set ...]\n"
-               "  simopt defaults <thesis|recommended> <ode|laplace> <gd|igd|ibfgs>\n"
+               "  simopt defaults <thesis|recommended> <problem> <gd|igd|ibfgs>\n"
+               "  simopt problems\n"
                "  simopt version\n"
                "A config file may be '-' to start from an empty document (then --set problem.type=... is required).\n"
                "Please cite: H. G. Macedo and L. F. Bueno, Comp. Appl. Math. 45, 413 (2026) (see CITATION.cff).\n");
@@ -48,9 +54,14 @@ int main(int argc, char** argv) {
     const std::vector<std::string> a(args.begin() + 1, args.end());
     if (a.empty()) return usage();
     try {
+        simopt::app::registerGallery();
         const std::string& cmd = a[0];
         if (cmd == "version") {
             std::println("simopt {} ({})", SIMOPT_VERSION, SIMOPT_GIT_COMMIT);
+            return 0;
+        }
+        if (cmd == "problems") {
+            for (const auto& n : simopt::app::problemTypeNames()) std::println("{}", n);
             return 0;
         }
         if (cmd == "defaults") {

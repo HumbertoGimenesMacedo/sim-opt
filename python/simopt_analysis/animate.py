@@ -155,14 +155,50 @@ def _history_axes(fig, rect_g, rect_f, s: Snapshots, tol):
     return update
 
 
+def _z_axes(fig, rect, s: Snapshots, z_true: np.ndarray, label: str):
+    """Right-hand top panel: the design z_k (bars) against the parameters that generated the data
+    (markers), when the problem reports them."""
+    ax = fig.add_axes(rect)
+    n = len(z_true)
+    j = np.arange(n)
+    lo = min(s.z.min(), z_true.min(), 0.0)
+    hi = max(s.z.max(), z_true.max(), 0.0)
+    pad = 0.12 * (hi - lo if hi > lo else 1.0)
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.axhline(0.0, color=GRID, linewidth=1.0, zorder=0)
+    ax.set_xticks(j, [rf"$z_{{{i}}}$" for i in j] if n <= 10 else [str(i) for i in j])
+    ax.tick_params(axis="x", length=0)
+    if label:
+        ax.set_title(label, fontsize="small", color=MUTED, loc="left", pad=4)
+    bars = ax.bar(j, s.z[0], width=0.62, color=SKY, edgecolor=BLUE, linewidth=1.0, zorder=2,
+                  label=r"$\mathbf{z}_k$")
+    ax.plot(j, z_true, "D", color=VERMILION, markersize=7, markeredgecolor="white", markeredgewidth=1.2,
+            zorder=3, label=r"$\mathbf{z}_{\mathrm{true}}$")
+    # the legend gets a line of its own above the panel title, right-aligned (a long title and the
+    # legend never share a line)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower right", bbox_to_anchor=(rect[0] + rect[2], rect[1] + rect[3] + 0.04),
+               bbox_transform=fig.transFigure, ncol=2, fontsize="x-small", handlelength=1.0, borderaxespad=0.0,
+               columnspacing=1.2, frameon=False)
+
+    def update(i):
+        z = _lerp(s.z, i)
+        for b, v in zip(bars, z):
+            b.set_height(v)
+
+    return update
+
+
 def _title(fig, run, certified: bool):
-    prob = {"ode": r"parameter identification in a 1-D boundary-value problem",
-            "laplace": r"boundary control of the 2-D Laplace equation"}[run.problem]
-    fig.text(0.04, 0.95, r"\textbf{SimOpt} $\cdot$ " + prob, fontsize=23, color=INK, va="top")
-    sub = rf"{run.method.upper()} with ARTEA"
+    fig.text(0.04, 0.95, r"\textbf{SimOpt} $\cdot$ " + run.title, fontsize=23, color=INK, va="top")
+    sub = rf"{run.method.upper()} with ARTEA" if run.method != "gd" else "GD (exact gradients)"
     if certified:
         sub += r" and certified $\gamma$ (H.12 at every iteration)"
-    sub += rf" $\cdot$ $M = {run.M}$"
+    elif run.method != "gd":
+        sub += r" and calibrated $\gamma$"
+    if run.size_label:
+        sub += rf" $\cdot$ ${run.size_label}$"
     fig.text(0.04, 0.885, sub, fontsize=15, color=MUTED, va="top")
 
 
@@ -229,7 +265,13 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
     fig = plt.figure(figsize=(size[0] / dpi, size[1] / dpi), dpi=dpi)
     frames = int(round(seconds * fps))
     idx = np.concatenate([timeline(s, frames), np.full(int(round(hold * fps)), len(s.k) - 1.0)])
-    history = _history_axes(fig, [0.70, 0.50, 0.27, 0.32], [0.70, 0.14, 0.27, 0.32], s, tol)
+    z_true = run.z_true
+    if z_true is not None and len(z_true) == s.z.shape[1]:  # three panels: z, gradient norm, objective
+        z_panel = _z_axes(fig, [0.70, 0.60, 0.27, 0.17], s, z_true, run.description.get("z_label", ""))
+        history = _history_axes(fig, [0.70, 0.36, 0.27, 0.18], [0.70, 0.14, 0.27, 0.18], s, tol)
+    else:
+        z_panel = None
+        history = _history_axes(fig, [0.70, 0.50, 0.27, 0.32], [0.70, 0.14, 0.27, 0.32], s, tol)
     _title(fig, run, run.record.get("tolerance_controller", "").startswith("certified"))
     hud = _Hud(fig)
 
@@ -332,6 +374,8 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
                 writer.grab_frame()
                 continue
             draw(i)
+            if z_panel is not None:
+                z_panel(i)
             k, g, F = history(i)
             hud.set(k, g, F, _loglerp(np.maximum(s.elapsed, 1e-6), i))
             writer.grab_frame()

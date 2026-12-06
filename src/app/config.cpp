@@ -64,6 +64,15 @@ const KeySet& sectionKeys(const std::string& section, const std::string& variant
         {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };
     const std::string id = variant.empty() ? section : section + "/" + variant;
+    if (section == "problem") {
+        if (const ProblemType* t = findProblemType(variant)) {
+            static std::map<std::string, KeySet> registered;
+            auto& ks = registered[variant];
+            if (ks.empty())
+                for (const auto& [k, v] : t->defaults.items()) ks.insert(k);
+            return ks;
+        }
+    }
     const auto it = keys.find(id);
     if (it == keys.end()) throw ConfigError("unknown " + section + " type '" + variant + "'");
     return it->second;

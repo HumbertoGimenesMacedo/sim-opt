@@ -186,6 +186,45 @@ State and adjoint: tridiagonal systems solved by SOR with the optimal relaxation
 
 State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
 
+## Gallery
+
+Five more inverse problems written against the same contract
+([`examples/gallery`](examples/gallery), [details](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html)),
+each with its own solver and adjoint, data generated from known parameters, and tests that the
+run ends within 1e-6 of them. All state equations are linear in the state. Each design is placed
+where the state depends on it linearly when the physics allows (the flexibility of the beam rather
+than its stiffness: a quadratic objective with a unique minimizer), positive coefficients of an
+operator are parametrized by their logarithm, and each design is kept small and well seen by the
+sensors (a well-conditioned objective).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/gallery/beam.gif" alt="IBFGS recovering the flexibility of a damaged beam" width="100%"><br>
+<sub><b>Beam</b>: flexibility of 6 segments of a damaged Euler–Bernoulli beam from 15 deflections. SOR, certified γ (<a href="docs/media/gallery/beam.mp4">MP4</a>)</sub></td>
+<td width="50%"><img src="docs/media/gallery/heat_source.gif" alt="IBFGS locating a heat source in a plate" width="100%"><br>
+<sub><b>Heat source</b>: power, position and width of a source from 81 temperatures. SOR, certified γ (<a href="docs/media/gallery/heat_source.mp4">MP4</a>)</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the pollution sources of a plume" width="100%"><br>
+<sub><b>Plume</b>: emission rates of 6 candidate sources in a wind field (advection–diffusion). GMRES, certified γ (<a href="docs/media/gallery/plume.mp4">MP4</a>)</sub></td>
+<td><img src="docs/media/gallery/conductivity.gif" alt="IBFGS recovering the conductivity of a bar" width="100%"><br>
+<sub><b>Conductivity</b>: k(x) of a bar from 20 temperatures, with a heat flux at one end. PCG, calibrated γ (<a href="docs/media/gallery/conductivity.mp4">MP4</a>)</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"><br>
+<sub><b>Reaction</b>: reaction rate c(x) of a reaction–diffusion medium from 20 concentrations. SOR, calibrated γ (<a href="docs/media/gallery/reaction.mp4">MP4</a>)</sub></td>
+<td>
+
+```sh
+simopt problems
+simopt run configs/gallery/plume.json
+python experiments/problem_gallery.py   # all five, with videos
+```
+
+</td>
+</tr>
+</table>
+
 ## How it works
 
 ```mermaid

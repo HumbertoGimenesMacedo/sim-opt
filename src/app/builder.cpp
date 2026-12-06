@@ -84,6 +84,7 @@ std::shared_ptr<const problems::Problem> buildProblem(const json& p) {
         }
         return makeProblem(problems::Laplace2D(std::move(o)));
     }
+    if (const ProblemType* t = findProblemType(type)) return t->make(p);
     throw ConfigError("unknown problem type '" + type + "'");
 }
 

@@ -53,7 +53,36 @@ class Run:
 
     @property
     def M(self) -> int:
-        return int(self.config["problem"]["M"])
+        """Grid size: problem.M, or problem.N for the gallery problems that name it so."""
+        p = self.config["problem"]
+        return int(p["M"] if "M" in p else p.get("N", 0))
+
+    @property
+    def size_label(self) -> str:
+        """'M = 64' / 'N = 47': the grid parameter as the problem names it."""
+        p = self.config["problem"]
+        return f"M = {p['M']}" if "M" in p else (f"N = {p['N']}" if "N" in p else "")
+
+    @property
+    def description(self) -> dict:
+        """The problem's own description (run.json "problem": title, z_true, ...)."""
+        return self.record.get("problem", {})
+
+    @property
+    def title(self) -> str:
+        builtin = {"ode": "parameter identification in a 1-D boundary-value problem",
+                   "laplace": "boundary control of the 2-D Laplace equation"}
+        return self.description.get("title") or builtin.get(self.problem, self.problem)
+
+    @property
+    def z_true(self) -> Optional[np.ndarray]:
+        """The parameters that generated the data, when the problem reports them."""
+        v = self.description.get("z_true")
+        if v is None:
+            return None
+        if isinstance(v, str):
+            v = json.loads(v)
+        return np.asarray(v, dtype=float)
 
     @property
     def label(self) -> str:

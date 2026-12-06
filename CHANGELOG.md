@@ -31,6 +31,16 @@ and the project uses [semantic versioning](https://semver.org/).
   problem written from scratch; a tutorial on the API site; CI builds the examples against the
   installed package.
 - `experiments/regression.py`: bit-for-bit regression of the optimization path.
+- **Gallery of inverse problems** (`examples/gallery`, header-only): damage in a beam, a heat
+  source in a plate, pollution sources in a plume (advection–diffusion, GMRES), the conductivity
+  of a bar (PCG) and the reaction rate of a medium. All have state equations linear in the state,
+  certified or calibrated γ, tests (adjoint vs finite differences, recovery of the true
+  parameters to 1e-6), videos and a documentation page. Each design sits where the state
+  depends on it linearly when the physics allows (a quadratic objective with a unique minimizer)
+  and is kept small and identifiable (a well-conditioned objective). The command line knows them as problem types (`simopt problems`,
+  `configs/gallery/*.json`), through a registry open to other types (`app::registerProblem`).
+- Animations take the problem's title from the run record and show z_k against the true
+  parameters when the problem reports them.
 
 ### Fixed
 

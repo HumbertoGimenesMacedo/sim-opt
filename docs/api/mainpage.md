@@ -30,6 +30,9 @@ struct MyProblem {                                    // satisfies simopt::Reduc
 auto result = simopt::minimize(MyProblem{...}, z0);   // IBFGS + ARTEA by default
 ```
 
+The [gallery](#gallery) has five more problems written this way (a beam, a heat source, a plume,
+a conductivity and a reaction rate), with their solvers, adjoints and videos.
+
 ## The idea in three steps
 
 1. **The oracle.** At the iterate \f$\mathbf{z}_k\f$, ARTEA solves the state and adjoint

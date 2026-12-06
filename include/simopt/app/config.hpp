@@ -4,6 +4,7 @@
 /// document is stored with the results, so every run can be reproduced exactly.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -15,6 +16,22 @@
 namespace simopt::app {
 
 using json = nlohmann::json;
+
+/// A problem type the command line knows besides the two of the thesis (`ode`, `laplace`):
+/// its configuration section with default values (every key it accepts), the default starting
+/// point, and a factory from the resolved section. Registered types use the `recommended`
+/// preset: certified gamma when the problem provides error constants, calibrated otherwise.
+struct ProblemType {
+    std::string name;
+    json defaults;  ///< the "problem" section, including "type"
+    Vec z0;
+    std::function<std::shared_ptr<const problems::Problem>(const json& section)> make;
+    bool certified = false;  ///< the problem provides error constants
+};
+void registerProblem(ProblemType type);
+/// nullptr for an unknown name (and for the built-in thesis problems)
+const ProblemType* findProblemType(const std::string& name);
+std::vector<std::string> problemTypeNames();
 
 /// Defaults for (preset, problem type, method). preset: "thesis" | "recommended";
 /// problem: "ode" | "laplace"; method: "gd" | "igd" | "ibfgs".
