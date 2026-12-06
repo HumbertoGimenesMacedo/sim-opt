@@ -176,6 +176,17 @@ struct Misfit {
         for (int s : sensors) out[s] = 2.0 * w[s] / (scale * scale);
         return out;
     }
+    /// Replaces the data (noisy data), keeping the scale of the noise-free data; false on a size mismatch.
+    bool replace(const Vec& d) {
+        if (d.size() != data.size()) return false;
+        data = d;
+        return true;
+    }
+    /// u at the sensors
+    void predict(const Vec& u, Vec& out) const {
+        out.resize(sensors.size());
+        for (std::size_t k = 0; k < sensors.size(); ++k) out[k] = u[sensors[k]];
+    }
     void setData(const Vec& u) {
         data.clear();
         for (int s : sensors) data.push_back(u[s]);

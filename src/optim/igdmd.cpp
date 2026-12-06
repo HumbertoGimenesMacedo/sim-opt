@@ -50,6 +50,19 @@ Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direct
     require(step_.kind != StepRule::Kind::Theory || (step_.theta > 0 && step_.factor > 0),
             "igdmd: theory step needs theta > 0 and an admissible factor");
     require(stop_.gradTol > 0, "igdmd: gradient tolerance must be > 0");
+    require(stop_.discrepancy >= 0, "igdmd: the discrepancy level must be >= 0");
+    if (stop_.discrepancy > 0) {
+        target_ = oracle_.problem().measurements().target;
+        require(!target_.empty(), "igdmd: the discrepancy stop needs a problem with measurements");
+    }
+}
+
+double Igdmd::dataResidual() {
+    oracle_.problem().predictions(oracle_.workspace(), pred_);
+    require(pred_.size() == target_.size(), "igdmd: predictions and measurements differ in size");
+    double s = 0.0;
+    for (std::size_t i = 0; i < pred_.size(); ++i) s += (pred_[i] - target_[i]) * (pred_[i] - target_[i]);
+    return std::sqrt(s);
 }
 
 RunSummary Igdmd::run(const Vec& z0) {
@@ -66,7 +79,7 @@ RunSummary Igdmd::run(const Vec& z0) {
     step_.update(0, z0);
     sum.stepInitial = step_(0);
     auto finish = [&](int k, double g) {
-        sum.converged = sum.reason == StopReason::Converged;
+        sum.converged = sum.reason == StopReason::Converged || sum.reason == StopReason::Discrepancy;
         sum.iterations = k + 1;
         sum.z = z;
         sum.objective = oracle_.objective(z);
@@ -99,7 +112,9 @@ RunSummary Igdmd::run(const Vec& z0) {
 
         // ---- stopping rules ----
         bool stop = true;
+        if (o.ok && stop_.discrepancy > 0) sum.dataResidual = dataResidual();
         if (!o.ok) sum.reason = StopReason::SolverFailure;
+        else if (stop_.discrepancy > 0 && sum.dataResidual <= stop_.discrepancy) sum.reason = StopReason::Discrepancy;
         else if (g < stop_.gradTol) sum.reason = StopReason::Converged;
         else if (!std::isfinite(g) || (k > 0 && g > stop_.divergenceFactor * g0)) sum.reason = StopReason::Diverged;
         else if (stop_.stopIfNotCertified && !o.certified) sum.reason = StopReason::NotCertified;

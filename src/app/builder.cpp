@@ -29,7 +29,7 @@ T get(const json& j, const char* key) {
 
 // -------------------------------------------------------------------------------- builder
 
-std::shared_ptr<const problems::Problem> buildProblem(const json& p) {
+std::shared_ptr<problems::Problem> buildProblem(const json& p) {
     const std::string type = get<std::string>(p, "type");
     if (type == "ode") {
         problems::SecondOrderOde::Options o;
@@ -252,16 +252,61 @@ Options optionsFromJson(const json& c) {
     opt.stop.maxSeconds = get<double>(st, "max_time");
     opt.stop.divergenceFactor = get<double>(st, "divergence_factor");
     opt.stop.stopIfNotCertified = get<bool>(st, "stop_if_not_certified");
+    if (st.value("discrepancy", false)) {
+        const json data = c.value("data", json::object());
+        require(data.contains("delta_value") && data["delta_value"].get<double>() > 0.0,
+                "stop.discrepancy needs noisy data (data.noise > 0)");
+        opt.stop.discrepancy = data.value("tau", 1.1) * data["delta_value"].get<double>();
+    }
     return opt;
 }
 
-Experiment build(const json& c) {
-    Experiment e;
-    e.config = c;
-    e.problem = buildProblem(c.at("problem"));
-    e.z0 = get<Vec>(c, "z0");
-    require(e.z0.size() == e.problem->designDim(), "z0 has the wrong dimension for this problem");
-    e.minimizer = std::make_unique<Minimizer>(e.problem, optionsFromJson(c));
+problems::TikhonovOptions tikhonovFromJson(const json& c, const Vec& z0) {
+    problems::TikhonovOptions t;
+    const json r = c.value("regularization", json::object());
+    if (r.contains("alpha_value")) t.alpha = r["alpha_value"].get<double>();
+    else if (r.contains("alpha") && r["alpha"].is_number()) t.alpha = r["alpha"].get<double>();
+    require(t.alpha >= 0.0, "regularization.alpha must be >= 0");
+    const std::string op = r.value("operator", std::string("identity"));
+    require(op == "identity" || op == "first_difference", "regularization.operator: identity | first_difference");
+    t.op = op == "identity" ? problems::TikhonovOptions::Operator::Identity
+                            : problems::TikhonovOptions::Operator::FirstDifference;
+    const json pr = r.value("prior", json("z0"));
+    if (pr.is_array()) {
+        t.prior = pr.get<Vec>();
+        require(t.prior.size() == z0.size(), "regularization.prior has the wrong dimension");
+    } else {
+        const std::string s = pr.get<std::string>();
+        require(s == "z0" || s == "zero", "regularization.prior: z0 | zero | [values]");
+        if (s == "z0") t.prior = z0;
+    }
+    return t;
+}
+
+DiscrepancyOptions discrepancyFromJson(const json& c, const Vec& z0, double delta) {
+    const json r = c.value("regularization", json::object());
+    DiscrepancyOptions d;
+    d.delta = delta;
+    d.tau = c.at("data").value("tau", 1.1);
+    d.alpha0 = r.value("alpha0", 1.0);
+    d.factor = r.value("factor", 0.5);
+    d.maxSteps = r.value("max_steps", 40);
+    d.continuation = r.value("continuation", true);
+    d.regularization = tikhonovFromJson(c, z0);
+    return d;
+}
+
+void finishBuild(Experiment& e, double alpha) {
+    problems::TikhonovOptions t = tikhonovFromJson(e.config, e.z0);
+    t.alpha = alpha;
+    if (alpha > 0.0) {
+        e.problem = problems::tikhonov(e.data, t);
+        e.config["regularization"]["alpha_value"] = alpha;
+    } else {
+        e.problem = e.data;
+    }
+    e.minimizer = std::make_unique<Minimizer>(e.problem, optionsFromJson(e.config));
+    e.alphaByDiscrepancy = false;
     // resolved values written back, so that a run's own configuration can be re-run
     const optim::StepRule& step = e.minimizer->step();
     if (step.kind == optim::StepRule::Kind::Theory) {
@@ -272,6 +317,31 @@ Experiment build(const json& c) {
     } else {
         e.config["step"]["t_value"] = step.t;
     }
+}
+
+Experiment build(const json& c) {
+    Experiment e;
+    e.config = c;
+    const auto prob = buildProblem(c.at("problem"));
+    e.z0 = get<Vec>(c, "z0");
+    require(e.z0.size() == prob->designDim(), "z0 has the wrong dimension for this problem");
+    // noisy data: replaces the problem's data before anything else sees it
+    const json data = c.value("data", json::object());
+    if (const double level = data.value("noise", 0.0); level > 0.0) {
+        e.noise = addNoise(*prob, level, data.value("seed", std::uint64_t{1}));
+        e.config["data"]["delta_value"] = e.noise.delta;
+    }
+    e.data = prob;
+    const json reg = c.value("regularization", json::object());
+    const bool byDiscrepancy = reg.contains("alpha") && reg["alpha"].is_string() && !reg.contains("alpha_value");
+    if (byDiscrepancy) {
+        require(reg["alpha"].get<std::string>() == "discrepancy", "regularization.alpha: number | discrepancy");
+        require(e.noise.delta > 0.0, "regularization.alpha = discrepancy needs noisy data (data.noise > 0)");
+        e.alphaByDiscrepancy = true;
+        e.problem = e.data;
+        return e;  // the runner chooses alpha, then calls finishBuild
+    }
+    finishBuild(e, tikhonovFromJson(c, e.z0).alpha);
     return e;
 }
 

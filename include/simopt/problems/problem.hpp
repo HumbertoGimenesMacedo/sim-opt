@@ -105,6 +105,18 @@ public:
 
     virtual Field stateField(const Workspace& ws) const = 0;
     virtual Measurements measurements() const = 0;
+    /// Replaces the measured data (same order and size as measurements().target), e.g. by noisy
+    /// data. false: the problem does not support it (the default) or the size is wrong.
+    virtual bool setData(const Vec& /*target*/) { return false; }
+    /// The model's values at the measurements for the state in `ws`, in the order of
+    /// measurements(): the data residual is predictions - measurements().target. The default reads
+    /// them from stateField() at measurements().index; problems override it to avoid the copy.
+    virtual void predictions(const Workspace& ws, Vec& out) const {
+        const Field f = stateField(ws);
+        const Measurements m = measurements();
+        out.resize(m.index.size());
+        for (std::size_t i = 0; i < m.index.size(); ++i) out[i] = f.values[static_cast<std::size_t>(m.index[i])];
+    }
     /// Parameters for the run record (key, value as text).
     virtual std::vector<std::pair<std::string, std::string>> describe() const = 0;
 };

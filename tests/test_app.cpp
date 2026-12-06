@@ -123,3 +123,32 @@ TEST_CASE("The JSON layer only translates: the library gives the same run", "[ap
         CHECK(viaLib.stateIters == viaApp.stateIters);
     }
 }
+
+TEST_CASE("configuration: noise, regularization and the discrepancy stop", "[inverse][app]") {
+    using app::json;
+    json base = {{"problem", {{"type", "ode"}}}, {"stop", {{"max_time", 60}}}, {"output", {{"reference_gradient", false}}}};
+    // defaults leave the run unchanged
+    const json c0 = app::resolve(base);
+    CHECK(c0["data"]["noise"] == 0.0);
+    CHECK(c0["regularization"]["alpha"] == 0.0);
+    CHECK(c0["stop"]["discrepancy"] == false);
+    auto e0 = app::build(c0);
+    CHECK(e0.problem == e0.data);
+    // a typo is caught
+    CHECK_THROWS_AS(app::resolve(json::parse(R"({"problem":{"type":"ode"},"data":{"nosie":0.1}})")), ConfigError);
+    // the discrepancy stop needs noisy data
+    CHECK_THROWS_AS(app::build(app::resolve(base, {"stop.discrepancy=true"})), ConfigError);
+    // noise, Tikhonov with alpha given, discrepancy stop
+    const json c1 = app::resolve(base, {"data.noise=0.01", "regularization.alpha=0.01",
+                                        "regularization.operator=first_difference", "stop.discrepancy=true"});
+    auto e1 = app::build(c1);
+    CHECK(e1.problem != e1.data);
+    CHECK(e1.noise.delta > 0.0);
+    CHECK(e1.config["data"]["delta_value"].get<double>() == e1.noise.delta);
+    CHECK(e1.config["regularization"]["alpha_value"].get<double>() == 0.01);
+    // alpha by the discrepancy principle: chosen by the runner
+    auto e2 = app::build(app::resolve(base, {"data.noise=0.01", "regularization.alpha=discrepancy"}));
+    CHECK(e2.alphaByDiscrepancy);
+    CHECK(e2.minimizer == nullptr);
+    CHECK_THROWS_AS(app::build(app::resolve(base, {"regularization.alpha=discrepancy"})), ConfigError);
+}

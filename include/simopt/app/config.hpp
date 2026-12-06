@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "simopt/inverse.hpp"
 #include "simopt/minimize.hpp"
 
 namespace simopt::app {
@@ -25,7 +26,7 @@ struct ProblemType {
     std::string name;
     json defaults;  ///< the "problem" section, including "type"
     Vec z0;
-    std::function<std::shared_ptr<const problems::Problem>(const json& section)> make;
+    std::function<std::shared_ptr<problems::Problem>(const json& section)> make;
     bool certified = false;  ///< the problem provides error constants
 };
 void registerProblem(ProblemType type);
@@ -51,12 +52,23 @@ void applyOverride(json& doc, const std::string& assignment);
 /// Minimizer (oracle, controller, direction, step) the library builds from the translated Options.
 struct Experiment {
     json config;  ///< the resolved configuration plus the *_value keys resolved by the library
-    std::shared_ptr<const problems::Problem> problem;
-    std::unique_ptr<Minimizer> minimizer;
+    std::shared_ptr<const problems::Problem> problem;  ///< what is minimized (with the Tikhonov term, if any)
+    std::shared_ptr<const problems::Problem> data;     ///< the problem without it (noisy data included)
+    std::unique_ptr<Minimizer> minimizer;              ///< null while alpha is still to be chosen
     Vec z0;
+    NoisyData noise;                                   ///< level 0: noise-free data
+    /// regularization.alpha = "discrepancy" without a resolved alpha_value: the runner chooses
+    /// alpha (discrepancyPrinciple) and builds the run with chooseAlpha()
+    bool alphaByDiscrepancy = false;
 };
 
-std::shared_ptr<const problems::Problem> buildProblem(const json& problemCfg);
+std::shared_ptr<problems::Problem> buildProblem(const json& problemCfg);
+/// regularization section -> Tikhonov options (alpha from `alpha` or `alpha_value`; prior "z0" is z0)
+problems::TikhonovOptions tikhonovFromJson(const json& resolved, const Vec& z0);
+/// The discrepancy-principle settings of a resolved configuration, for noise norm `delta`.
+DiscrepancyOptions discrepancyFromJson(const json& resolved, const Vec& z0, double delta);
+/// The run with Tikhonov parameter `alpha` (sets problem, minimizer, regularization.alpha_value).
+void finishBuild(Experiment& e, double alpha);
 /// The oracle / direction / step / stop sections of a resolved configuration as Options.
 Options optionsFromJson(const json& resolved);
 Experiment build(const json& resolved);

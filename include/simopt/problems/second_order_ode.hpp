@@ -73,6 +73,17 @@ public:
 
     Field stateField(const State& ws) const;
     Measurements measurements() const;
+    /// Replaces u* (noisy data); false if the size differs from the number of measurements.
+    bool setData(const Vec& target) {
+        if (target.size() != uStar_.size()) return false;
+        uStar_ = target;
+        return true;
+    }
+    /// u(z) at the measured nodes, in the order of measurements()
+    void predictions(const State& ws, Vec& out) const {
+        out.resize(I_.size());
+        for (std::size_t i = 0; i < I_.size(); ++i) out[i] = ws.u[static_cast<std::size_t>(I_[i])];
+    }
     std::vector<std::pair<std::string, std::string>> describe() const;
     /// Constant step of the thesis runs (Sec. 7.1): inversely proportional to the measurements.
     double suggestedStep() const { return 1.15 / static_cast<double>(opt_.nP); }

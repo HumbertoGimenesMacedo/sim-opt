@@ -186,6 +186,18 @@ public:
         for (const Vec& u : s.u) v.insert(v.end(), u.begin(), u.end());
         return {"u", M_ + 2, E_, x_, v};
     }
+    /// d in the order of measurements(): experiment by experiment
+    bool setData(const Vec& d) {
+        if (d.size() != static_cast<std::size_t>(E_) * sensors_.size()) return false;
+        for (int e = 0; e < E_; ++e)
+            for (std::size_t k = 0; k < sensors_.size(); ++k) data_[e][k] = d[e * sensors_.size() + k];
+        return true;
+    }
+    void predictions(const State& s, Vec& out) const {
+        out.resize(static_cast<std::size_t>(E_) * sensors_.size());
+        for (int e = 0; e < E_; ++e)
+            for (std::size_t k = 0; k < sensors_.size(); ++k) out[e * sensors_.size() + k] = s.u[e][sensors_[k]];
+    }
     Measurements measurements() const {
         Measurements m;
         for (int e = 0; e < E_; ++e)

@@ -97,7 +97,7 @@ json toJson(const std::vector<std::pair<std::string, std::string>>& kv) {
 }
 
 json summaryJson(const instrument::RunSummary& s) {
-    return {{"stop_reason", instrument::toString(s.reason)},
+    json j = {{"stop_reason", instrument::toString(s.reason)},
             {"converged", s.converged},
             {"iterations", s.iterations},
             {"z", s.z},
@@ -119,6 +119,8 @@ json summaryJson(const instrument::RunSummary& s) {
             {"step_final", s.stepFinal},
             {"lipschitz_initial", s.lipschitzInitial},
             {"lipschitz_final", s.lipschitzFinal}};
+    if (std::isfinite(s.dataResidual)) j["data_residual"] = s.dataResidual;  // discrepancy stop only
+    return j;
 }
 
 /// CSV numbers: %.10g for the per-iteration tables, %.17g (round-trip) for data and fields.
@@ -188,6 +190,25 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     if (out.contains("every") && out["every"].is_number()) every = out["every"].get<long>();
     const bool recordIters = out.value("iterations", true);
     Experiment e = build(resolved);
+    json discrepancy;
+    Vec start = e.z0;
+    if (e.alphaByDiscrepancy) {  // Morozov: the largest alpha of the sequence that fits the data to tau delta
+        const DiscrepancyOptions d = discrepancyFromJson(e.config, e.z0, e.noise.delta);
+        const DiscrepancyResult dr = discrepancyPrinciple(e.data, e.z0, d, optionsFromJson(e.config));
+        json path = json::array();
+        for (const auto& st : dr.path) {
+            const auto& sm = st.result.summary;
+            path.push_back({{"alpha", st.alpha}, {"data_residual", st.residual}, {"iterations", sm.iterations},
+                            {"seconds", sm.seconds}, {"stop_reason", instrument::toString(sm.reason)}, {"z", sm.z}});
+            if (verbose)
+                std::println(stderr, "simopt: alpha = {:.4g}: |P u - d| = {:.4g} (target {:.4g}), {} iterations",
+                             st.alpha, st.residual, dr.target, sm.iterations);
+        }
+        discrepancy = {{"tau", d.tau}, {"delta", d.delta}, {"target", dr.target}, {"found", dr.found},
+                       {"chosen", dr.chosen}, {"path", path}};
+        start = dr.step().start;
+        finishBuild(e, dr.alpha());
+    }
     Minimizer& m = *e.minimizer;
     IterationRecorder rec(every, e.problem.get(), out.value("check_h12_every", 0L));
     if (recordIters) m.subscribe(rec);
@@ -201,7 +222,7 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
                      e.problem->name(), resolved["problem"].value("M", json()).dump(),
                      resolved["preset"].get<std::string>());
     RunOutput r;
-    const Result res = m.run(e.z0);
+    const Result res = m.run(start);
     r.summary = res.summary;
     const auto& s = r.summary;
     if (verbose) {
@@ -229,6 +250,15 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     if (auto* b = dynamic_cast<const optim::Bfgs*>(&m.optimizer().direction().inner()))
         rec_["bfgs"] = {{"updates", b->updates()}, {"skips", b->skips()}, {"resets", b->resets()}};
     rec_["summary"] = summaryJson(s);
+    if (e.noise.level > 0.0)
+        rec_["data"] = {{"noise", e.noise.level}, {"seed", e.noise.seed}, {"delta", e.noise.delta},
+                        {"clean", e.noise.clean}, {"noisy", e.noise.noisy}};
+    if (!discrepancy.is_null()) {
+        rec_["discrepancy"] = discrepancy;
+        rec_["z_start"] = start;
+    }
+    if ((e.noise.level > 0.0 || e.problem != e.data) && !s.z.empty() && allFinite(s.z))
+        rec_["data_residual"] = dataResidual(*e.data, s.z);
     if (!res.warnings.empty()) rec_["warnings"] = res.warnings;
     if (out.value("reference_gradient", true) && !s.z.empty() && allFinite(s.z)) {
         const auto ref = oracle::referenceGradient(*e.problem, s.z);

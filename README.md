@@ -297,6 +297,9 @@ Every choice of the thesis is an option, and the optional members of your proble
 | a constant or diminishing step | `opt.step.kind = simopt::StepOptions::Kind::Constant;` and `opt.step.t` |
 | fixed, scheduled or your own tolerance control | `opt.oracle.gamma.kind = simopt::GammaOptions::Kind::Fixed` (or `Scheduled`, `Custom`) |
 | your own direction (kept safe by the H.8 safeguard) | `opt.direction.kind = simopt::DirectionOptions::Kind::Custom` and `opt.direction.custom` |
+| noisy data | `simopt::addNoise(*problem, 0.01)` (your problem adds `bool setData(const Vec&)`) |
+| Tikhonov regularization $`\alpha\left\|\mathbf{L}(\mathbf{z} - \mathbf{z}_p)\right\|_2^2`$ | `simopt::problems::tikhonov(problem, {.alpha = 1e-3})` (certified γ still holds) |
+| early stopping or α by the discrepancy principle | `opt.stop.discrepancy = 1.1 * noise.delta`, `simopt::discrepancyPrinciple(problem, z0, {.delta = noise.delta})` |
 | videos like the ones on this page | add `stateField(s)` and `measurements()`, register the type with `simopt::app::registerProblem` ([as the gallery does](apps/simopt/gallery.cpp)) and run it with `output.snapshots` |
 
 The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds the example
@@ -594,6 +597,40 @@ whose factors are kept when the matrix does not depend on z, and the fast sine t
 Laplace. At that size a direct iterate takes from microseconds (1-D) to a millisecond (2-D), so the inexact method pays off where
 factorizing is out of reach: large 3-D or matrix-free operators. Details are in
 [PARAMETERS.md](docs/PARAMETERS.md#e11--exact-gradients-by-a-direct-solver).
+
+### Noisy data and regularization
+
+Real data carry noise. [E12](experiments/e12_noisy_data.py) adds Gaussian noise of relative level
+σ to the data, $`\mathbf{d}^\delta = \mathbf{d} + \sigma\max_i|d_i|\,\boldsymbol{\varepsilon}`$, with
+$`\delta = \|\mathbf{d}^\delta - \mathbf{d}\|_2`$, and compares four ways to solve (IBFGS, certified γ):
+
+- **no regularization**: minimize the misfit down to the gradient tolerance;
+- **early stopping**: stop at the first iterate with
+  $`\|\mathbf{P}\mathbf{u}(\mathbf{z}_k) - \mathbf{d}^\delta\|_2 \le \tau\delta`$, τ = 1.1 (the discrepancy principle);
+- **Tikhonov**: minimize
+  $`\widetilde{F}_\alpha(\mathbf{z}) = \widetilde{F}(\mathbf{z}) + \alpha\|\mathbf{L}(\mathbf{z} - \mathbf{z}_p)\|_2^2`$
+  with $`\mathbf{L} = \mathbf{I}`$ or first differences $`\mathbf{L} = \mathbf{D}`$, and α chosen by
+  Morozov: the largest of α₀, α₀/2, α₀/4, … whose minimizer satisfies the same inequality.
+
+The penalty does not depend on the state, so the error constants are unchanged and certified γ
+still guarantees H.12.
+
+<p align="center">
+<img src="docs/figures/noisy_data.png" alt="Error vs noise level for four strategies; data residual and error along the Tikhonov alpha path" width="100%">
+</p>
+
+On an ill-posed problem, the conductivity of a bar with log k on 9 hat nodes, the unregularized
+error grows like σ times a large amplification factor: 54 % at σ = 1 % and 348 % at σ = 5 %
+(median of 10 noise samples). Regularization holds it at 21–26 % and 39–44 %. Early stopping is
+nearly as accurate and takes 27–828 iterations, against about 8·10⁴ for the unregularized fit.
+Below σ ≈ 0.25 % the noise is too small to matter, and the regularized solutions are worse,
+because the penalty pulls z toward the prior. Morozov's α (0.0078 at σ = 1 %) lands within a factor
+of 2–4 of the α with the smallest error. The six gallery problems as designed are small and
+identifiable, and at σ = 1 % regularization pays off clearly only on the 5-node conductivity
+(error 42 % → 11–17 %). On beam it changes the error by under 5 %. On plume and reaction,
+$`\mathbf{L} = \mathbf{I}`$ lowers it by up to 22 % and $`\mathbf{L} = \mathbf{D}`$ raises it 1.5–2.7×. On the
+heat source and the ODE with 3 experiments it makes the error 2–8× larger. Details are in
+[PARAMETERS.md](docs/PARAMETERS.md#e12--noisy-data-and-regularization).
 
 <details>
 <summary><b>Parameter studies</b>: how the <code>recommended</code> values were chosen</summary>

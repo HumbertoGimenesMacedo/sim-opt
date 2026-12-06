@@ -495,3 +495,74 @@ the systems are small (at most about 4·10³ unknowns) and tridiagonal, banded o
 sine transforms. The case for the inexact methods is a
 state equation that cannot be factorized at an acceptable cost: 3-D, large, or available only as
 a matrix-free operator. There the thesis's comparison is the right one.
+
+### E12 — noisy data and regularization
+
+`experiments/e12_noisy_data.py`, the gallery configurations (IBFGS, certified γ), 600 s limit. The
+data get Gaussian noise of relative level σ, `d^δ = d + σ·max|d|·ε` with ε ~ N(0, I) from a
+portable generator (`data.noise`, `data.seed`), and δ = ‖d^δ − d‖₂ is the realized noise norm.
+Four ways to solve, all with τ = 1.1:
+
+- **none**: minimize the misfit to the gradient tolerance;
+- **early**: stop at the first iterate with ‖P u(z_k) − d^δ‖₂ ≤ τδ (`stop.discrepancy`);
+- **Tikhonov, L = I**: F̃_α(z) = F̃(z) + α‖z − z₀‖₂², α by Morozov: the largest of 1, 1/2, 1/4, …
+  whose minimizer satisfies the same inequality, each minimization started from the previous one
+  (`regularization.alpha = "discrepancy"`);
+- **Tikhonov, L = D**: the same with first differences, α‖D(z − z₀)‖₂².
+
+Error is ‖z − z_true‖₂ / ‖z_true‖₂.
+
+**The gallery at σ = 1 %**, one noise sample (seed 1), error with iterations in parentheses:
+
+| problem | none | early | Tikhonov I | Tikhonov D |
+|---|---:|---:|---:|---:|
+| beam | 0.182 (30023) | 0.182 (229) | 0.178 (3302) | 0.174 (3834) |
+| heat source | 0.00396 (8044) | 0.0339 (298) | 0.0313 (5000) | 0.0248 (5084) |
+| plume | 0.00975 (143) | 0.0168 (21) | 0.00927 (123) | 0.0146 (138) |
+| conductivity (5 nodes) | 0.423 (45798) | 0.294 (484) | 0.174 (4882) | 0.110 (7991) |
+| reaction | 0.0838 (15310) | 0.155 (78) | 0.0651 (3648) | 0.224 (3796) |
+| ODE, 3 experiments | 0.0471 (22966) | 0.172 (327) | 0.113 (4510) | 0.113 (5038) |
+
+These problems are designed to be identifiable: few parameters, enough data. The noise moves the
+unregularized minimizer only a little, and a penalty toward z₀ adds bias. The 5-node conductivity
+is the exception (42 % → 11 %).
+
+**An ill-posed problem**: the conductivity with log k on 9 hat nodes,
+z_true,j = 0.6 sin(2πj/8) e^(−j/8) + 0.2 cos(πj/8), started from z = 0. Median error over 10 noise
+samples per level:
+
+| σ | none | early | Tikhonov I | Tikhonov D |
+|---:|---:|---:|---:|---:|
+| 0.1 % | 0.0517 | 0.0945 | 0.0713 | 0.0665 |
+| 0.25 % | 0.131 | 0.147 | 0.119 | 0.133 |
+| 0.5 % | 0.265 | 0.188 | 0.163 | 0.202 |
+| 1 % | 0.537 | 0.226 | 0.211 | 0.255 |
+| 2 % | 1.10 | 0.281 | 0.275 | 0.350 |
+| 5 % | 3.48 | 0.442 | 0.394 | 0.443 |
+
+Median iterations, and median Morozov α (I / D):
+
+| σ | none | early | Tikhonov I | Tikhonov D | α (I / D) |
+|---:|---:|---:|---:|---:|---:|
+| 0.1 % | 87290 | 828 | 15977 | 14081 | 4.9e-4 / 2.4e-4 |
+| 0.25 % | 83188 | 297 | 5381 | 5575 | 1.5e-3 / 9.8e-4 |
+| 0.5 % | 80746 | 115 | 2533 | 2586 | 3.9e-3 / 3.9e-3 |
+| 1 % | 80819 | 81 | 1491 | 1327 | 7.8e-3 / 7.8e-3 |
+| 2 % | 83369 | 58 | 852 | 484 | 0.016 / 0.031 |
+| 5 % | 7.4e6 | 27 | 359 | 350 | 0.031 / 0.25 |
+
+- **The unregularized error grows linearly with σ**, with an amplification of about 50–70. At
+  σ = 5 % five of the ten unregularized runs do not converge (four reach the iteration limit, one
+  the time limit).
+- **Every strategy that stops at the noise level holds the error near 20–25 % at σ = 1 %**, and below
+  45 % at σ = 5 %. Tikhonov with L = I is the most accurate in this test; L = D penalizes the
+  oscillation of a z_true that itself oscillates.
+- **Below σ ≈ 0.25 % the regularized solutions are worse.** The noise is too small to matter, and
+  stopping early or penalizing pulls z toward z₀.
+- **Early stopping is the cheapest by far**: 27–828 iterations, against about 8·10⁴ unregularized.
+  The Tikhonov counts are those of the final minimization. The α path adds 3–13 more minimizations, each warm
+  started from the previous minimizer.
+- **Morozov's α is close to the best α.** Along the path of one sample at σ = 1 % (α = 2⁻ʲ, j = 0…24,
+  the right panels of `docs/figures/noisy_data.png`), it picks α = 0.0078 for both operators. The
+  smallest error is at α = 0.0039 for L = I (error 0.216 against 0.223 at Morozov's α) and at
+  α = 0.0020 for L = D (0.207 against 0.252).
