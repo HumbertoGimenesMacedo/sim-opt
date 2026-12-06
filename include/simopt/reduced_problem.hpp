@@ -35,7 +35,9 @@
 /// | `bool constantHessian() const`                          | theory step: exact Lipschitz constant            |
 /// | `void resetWarmStart(State&, Equation) const`           | cold starts of calibration probes (default: fresh State) |
 /// | `Field stateField(const State&) const`                  | field output, animations                         |
-/// | `Measurements measurements() const`                     | plots of the data                                |
+/// | `Measurements measurements() const`                     | plots of the data, noisy data, the discrepancy principle |
+/// | `bool setData(const Vec&)`                              | replace the data (noisy data, `simopt::addNoise`) |
+/// | `void predictions(const State&, Vec&) const`            | the model at the measurements (data residual) without copying the field |
 /// | `std::vector<std::pair<std::string,std::string>> describe() const` | run records                           |
 /// | `double suggestedStep() const`                          | constant / diminishing step with t = auto        |
 #pragma once
@@ -79,7 +81,8 @@ class ProblemAdapter final : public problems::Problem {
 public:
     using State = typename P::State;
 
-    explicit ProblemAdapter(std::shared_ptr<const P> p) : p_(std::move(p)) {}
+    /// `mutableP`: the same object, when the adapter owns it (makeProblem), for setData.
+    explicit ProblemAdapter(std::shared_ptr<const P> p, P* mutableP = nullptr) : p_(std::move(p)), mut_(mutableP) {}
 
     const P& get() const { return *p_; }
     static State& state(problems::Workspace& w) { return static_cast<Box&>(w).s; }
@@ -141,6 +144,17 @@ public:
         if constexpr (requires(const P& q) { { q.measurements() } -> std::convertible_to<Measurements>; }) return p_->measurements();
         else return {};
     }
+    /// Only for a problem the adapter owns (makeProblem): a view of your object (problemRef) does
+    /// not change it; call your own setData there.
+    bool setData(const Vec& target) override {
+        if constexpr (requires(P& q, const Vec& d) { { q.setData(d) } -> std::convertible_to<bool>; })
+            return mut_ != nullptr && mut_->setData(target);
+        else return false;
+    }
+    void predictions(const problems::Workspace& w, Vec& out) const override {
+        if constexpr (requires(const P& q, const State& s, Vec& o) { q.predictions(s, o); }) p_->predictions(state(w), out);
+        else problems::Problem::predictions(w, out);
+    }
     std::vector<std::pair<std::string, std::string>> describe() const override {
         if constexpr (requires(const P& q) { q.describe(); }) return p_->describe();
         else return {};
@@ -162,12 +176,16 @@ private:
         State s;
     };
     std::shared_ptr<const P> p_;
+    P* mut_ = nullptr;
 };
 
-/// The engine's view of a problem, owning a copy (or the moved value) of it.
+/// The engine's view of a problem, owning a copy (or the moved value) of it. Non-const, so that
+/// its data can be replaced (Problem::setData, simopt::addNoise) before a run.
 template <ReducedProblem P>
-std::shared_ptr<const problems::Problem> makeProblem(P problem) {
-    return std::make_shared<const ProblemAdapter<P>>(std::make_shared<const P>(std::move(problem)));
+std::shared_ptr<problems::Problem> makeProblem(P problem) {
+    auto owned = std::make_shared<P>(std::move(problem));
+    P* raw = owned.get();
+    return std::make_shared<ProblemAdapter<P>>(std::shared_ptr<const P>(std::move(owned)), raw);
 }
 
 /// The engine's view of a problem owned elsewhere (it must outlive every use of the view).

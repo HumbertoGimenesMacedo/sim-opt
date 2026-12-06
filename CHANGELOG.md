@@ -16,6 +16,10 @@ and the project uses [semantic versioning](https://semver.org/).
   `experiments/regression.py` checks the optimization path bit for bit and reports the exact final
   gradient norm when it changes.
 
+- `simopt::makeProblem` returns `std::shared_ptr<problems::Problem>` (before: a pointer to const),
+  so `setData` reaches the problem; it converts to `std::shared_ptr<const problems::Problem>`
+  wherever one is expected, so existing code compiles unchanged.
+
 - The thesis problems (`SecondOrderOde`, `Laplace2D`) are written against the public contract
   (no base class); the JSON layer only translates a configuration into `simopt::Options`.
 - The library installs as a CMake package; SimOpt's warning and architecture flags are no longer
@@ -67,6 +71,16 @@ and the project uses [semantic versioning](https://semver.org/).
   gradient by the problem's direct solver at every iterate, for the comparison of the inexact
   methods with exact gradients computed the cheap way (`experiments/e11_exact_vs_inexact.py`,
   documented in `docs/PARAMETERS.md` and the README).
+
+- **Noisy data and regularization**: `simopt::addNoise` (Gaussian noise of relative level σ on
+  any problem's data, the same samples for a seed on every platform), the Tikhonov wrapper
+  `simopt::problems::Tikhonov` (`α‖L(z − z_p)‖²` with L = I or first differences, on any problem; the
+  error constants carry over, so certified γ still holds), early stopping by the discrepancy
+  principle (`StoppingRule::discrepancy`, `StopReason::Discrepancy`) and Morozov's choice of α
+  (`simopt::discrepancyPrinciple`). Optional problem members `setData` and `predictions`; all
+  eight problems implement them. Command line: `data.noise`, `data.seed`, `data.tau`,
+  `regularization.*` (`alpha` a number or `"discrepancy"`), `stop.discrepancy`; run records keep
+  the noise, the data residual and the α path. Study E12 (`experiments/e12_noisy_data.py`).
 
 ### Fixed
 

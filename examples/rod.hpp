@@ -78,6 +78,27 @@ public:
         for (int i = 0; i < M_; ++i) xs[i] = x(i);
         return {"u", M_, 1, xs, s.u};
     }
+    /// the data, for plots, noisy data and the discrepancy principle
+    simopt::Measurements measurements() const {
+        simopt::Measurements m;
+        for (std::size_t k = 0; k < sensors_.size(); ++k) {
+            m.index.push_back(sensors_[k]);
+            m.x.push_back(x(sensors_[k]));
+            m.target.push_back(data_[k]);
+        }
+        return m;
+    }
+    /// replace the data (simopt::addNoise)
+    bool setData(const Vec& d) {
+        if (d.size() != data_.size()) return false;
+        data_ = d;
+        return true;
+    }
+    /// u at the sensors (the data residual of the discrepancy principle)
+    void predictions(const State& s, Vec& out) const {
+        out.resize(sensors_.size());
+        for (std::size_t k = 0; k < sensors_.size(); ++k) out[k] = s.u[sensors_[k]];
+    }
 
 private:
     double x(int i) const { return (i + 1) * h_; }

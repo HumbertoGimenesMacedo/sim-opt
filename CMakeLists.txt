@@ -126,13 +126,15 @@ add_library(simopt_core
   src/linalg/sor.cpp
   src/problems/second_order_ode.cpp
   src/problems/laplace2d.cpp
+  src/problems/tikhonov.cpp
   src/oracle/artea.cpp
   src/oracle/calibrated_gamma.cpp
   src/oracle/certified_gamma.cpp
   src/oracle/curvature.cpp
   src/optim/direction.cpp
   src/optim/igdmd.cpp
-  src/api/minimize.cpp)
+  src/api/minimize.cpp
+  src/api/inverse.cpp)
 add_library(SimOpt::core ALIAS simopt_core)
 set_target_properties(simopt_core PROPERTIES EXPORT_NAME core OUTPUT_NAME simopt)
 if(SIMOPT_CORE_NO_LTO)

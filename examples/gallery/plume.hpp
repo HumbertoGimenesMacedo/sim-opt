@@ -99,6 +99,7 @@ public:
     std::optional<ErrorConstants> errorConstants(const Vec&) const { return constants_; }
 
     Field stateField(const State& s) const { return {"u", P_, P_, x_, padded(s.u, N_)}; }
+    bool setData(const Vec& d) { return misfit_.replace(d); }
     Measurements measurements() const {
         Measurements m;
         for (std::size_t k = 0; k < misfit_.sensors.size(); ++k) {

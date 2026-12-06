@@ -15,7 +15,7 @@ elseif(MINGW)
   set(_print_libs stdc++exp)
 endif()
 
-foreach(example quickstart options_tour)
+foreach(example quickstart options_tour noisy_data)
   add_executable(simopt_example_${example} ${example}.cpp)
   target_link_libraries(simopt_example_${example} PRIVATE SimOpt::core ${_print_libs})
 endforeach()

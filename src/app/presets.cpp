@@ -10,6 +10,13 @@ namespace simopt::app {
 
 namespace {
 
+/// Noisy data and regularization (off by default: noise 0, alpha 0, no discrepancy stop).
+void addInverseDefaults(json& c) {
+    c["data"] = {{"noise", 0.0}, {"seed", 1}, {"tau", 1.1}};
+    c["regularization"] = {{"alpha", 0.0},  {"operator", "identity"}, {"prior", "z0"},        {"alpha0", 1.0},
+                           {"factor", 0.5}, {"max_steps", 40},        {"continuation", true}};
+}
+
 std::vector<ProblemType>& registry() {
     static std::vector<ProblemType> r;
     return r;
@@ -43,9 +50,10 @@ json registeredDefaults(const ProblemType& t, const std::string& preset, const s
         c["direction"] = {{"type", "steepest_descent"}, {"h8", h8}};
     c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
-                 {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
+                 {"divergence_factor", 100.0}, {"stop_if_not_certified", false}, {"discrepancy", false}};
     c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
                    {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
+    addInverseDefaults(c);
     return c;
 }
 
@@ -169,9 +177,10 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
         c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
     }
     c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
-                 {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
+                 {"divergence_factor", 100.0}, {"stop_if_not_certified", false}, {"discrepancy", false}};
     c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
                    {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
+    addInverseDefaults(c);
     return c;
 }
 

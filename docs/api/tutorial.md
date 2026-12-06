@@ -128,7 +128,62 @@ heavy-ball direction:
 and a constant step checked against H.13 (`StepOptions::checkAdmissible` reports a step above the
 bound in simopt::Result::warnings).
 
-## 5. Use SimOpt from CMake
+## 5. Noisy data and regularization
+
+Measured data carry noise: \f$\mathbf{d}^\delta = \mathbf{d} + \mathbf{e}\f$ with
+\f$\|\mathbf{e}\|_2 = \delta\f$. The minimizer of \f$\widetilde{F}\f$ then fits the noise as well, and
+on an ill-posed problem its error grows far beyond \f$\delta\f$. SimOpt provides the two classical
+remedies. Both are driven by the discrepancy principle (Morozov):
+\f[
+  \left\|\mathbf{P}\,\mathbf{u}(\mathbf{z}) - \mathbf{d}^\delta\right\|_2 \le \tau\,\delta, \qquad \tau > 1,
+\f]
+where \f$\mathbf{P}\f$ takes the state to the measurements.
+
+- **Early stopping**: `opt.stop.discrepancy = tau * delta` ends the run at the first iterate that
+  satisfies the inequality (simopt::StopReason::Discrepancy).
+- **Tikhonov**: simopt::problems::tikhonov wraps any problem as
+  \f[
+    \widetilde{F}_\alpha(\mathbf{z}) = \widetilde{F}(\mathbf{z}) + \alpha \left\|\mathbf{L}(\mathbf{z} - \mathbf{z}_p)\right\|_2^2,
+    \qquad
+    \nabla\widetilde{F}_\alpha(\mathbf{z}) = \nabla\widetilde{F}(\mathbf{z}) + 2\alpha\,\mathbf{L}^\top\mathbf{L}(\mathbf{z} - \mathbf{z}_p),
+  \f]
+  with \f$\mathbf{L} = \mathbf{I}\f$ or the first-difference matrix \f$\mathbf{D}\f$. The added term
+  depends on \f$\mathbf{z}\f$ only, not on the state \f$\mathbf{y}\f$, so the state and adjoint
+  equations and the error of the computed gradient are unchanged. The error constants carry over,
+  and certified γ keeps H.12 at every iteration.
+- **Choosing α**: simopt::discrepancyPrinciple minimizes \f$\widetilde{F}_\alpha\f$ for
+  \f$\alpha = \alpha_0, \alpha_0 q, \alpha_0 q^2, \dots\f$, each run starting from the previous
+  minimizer. It returns the first α whose minimizer satisfies the inequality, which is the largest
+  such α in the sequence.
+
+The data hooks are two optional members of your problem:
+- `bool setData(const Vec&)` replaces the data, which simopt::addNoise uses to add Gaussian noise
+  with a fixed seed;
+- `void predictions(const State&, Vec&) const` gives \f$\mathbf{P}\,\mathbf{u}\f$. Without it, SimOpt
+  reads \f$\mathbf{P}\,\mathbf{u}\f$ from `stateField` at `measurements().index`.
+
+@code
+auto problem = simopt::makeProblem(MyProblem{...});
+const simopt::NoisyData noise = simopt::addNoise(*problem, 0.01, /*seed*/ 1);   // sigma = 1 %
+
+simopt::Options early;                                   // early stopping
+early.stop.discrepancy = 1.1 * noise.delta;
+auto r1 = simopt::minimize(problem, z0, early);
+
+simopt::DiscrepancyOptions d;                            // Tikhonov, alpha by Morozov
+d.delta = noise.delta;
+d.regularization.op = simopt::problems::TikhonovOptions::Operator::FirstDifference;
+d.regularization.prior = z0;
+auto r2 = simopt::discrepancyPrinciple(problem, z0, d);  // r2.alpha(), r2.z(), r2.path
+@endcode
+
+From the command line, the same choices are configuration keys:
+- `data.noise` and `data.seed`;
+- `regularization.alpha`, a number or `"discrepancy"`, with `operator`, `prior`, `alpha0`, `factor`;
+- `stop.discrepancy`;
+- \f$\tau\f$ is `data.tau`.
+
+## 6. Use SimOpt from CMake
 
 Installed package:
 
@@ -148,7 +203,7 @@ target_link_libraries(my_program PRIVATE SimOpt::core)
 
 SimOpt needs C++23 (GCC 14, Clang 18, MSVC 19.37 or later) and has no other dependency.
 
-## 6. The thesis problems are examples too
+## 7. The thesis problems are examples too
 
 simopt::problems::SecondOrderOde and simopt::problems::Laplace2D are ReducedProblem types written
 against the same contract, with exact error constants, warm starts and the solvers of the thesis

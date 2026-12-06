@@ -9,7 +9,7 @@ namespace simopt::app {
 namespace {
 
 template <class P>
-std::shared_ptr<const problems::Problem> own(P p) {
+std::shared_ptr<problems::Problem> own(P p) {
     return makeProblem(std::move(p));
 }
 

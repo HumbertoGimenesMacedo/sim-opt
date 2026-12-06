@@ -22,7 +22,7 @@ struct IterationEvent {
     const oracle::OracleResult* oracle = nullptr;
 };
 
-enum class StopReason { Converged, MaxIterations, MaxTime, Diverged, SolverFailure, NotCertified, UserRequested };
+enum class StopReason { Converged, MaxIterations, MaxTime, Diverged, SolverFailure, NotCertified, UserRequested, Discrepancy };
 
 inline const char* toString(StopReason r) {
     switch (r) {
@@ -33,13 +33,14 @@ inline const char* toString(StopReason r) {
         case StopReason::SolverFailure: return "solver_failure";
         case StopReason::NotCertified: return "not_certified";
         case StopReason::UserRequested: return "user_requested";
+        case StopReason::Discrepancy: return "discrepancy";
     }
     return "?";
 }
 
 struct RunSummary {
     StopReason reason = StopReason::MaxIterations;
-    bool converged = false;
+    bool converged = false;      ///< stopped by the gradient tolerance or by the discrepancy principle
     int iterations = 0;          ///< number of oracle calls (k + 1 at stop)
     Vec z;
     double objective = oracle::kNaN;
@@ -51,6 +52,9 @@ struct RunSummary {
     double stateSeconds = 0.0, adjointSeconds = 0.0, probeSeconds = 0.0;
     double stepInitial = oracle::kNaN, stepFinal = oracle::kNaN;
     double lipschitzInitial = 0.0, lipschitzFinal = 0.0;  ///< theory step only
+    /// ||P u(z) - d||_2 at the last iterate (state of the last oracle call); NaN unless the
+    /// discrepancy stop is on (StoppingRule::discrepancy > 0)
+    double dataResidual = oracle::kNaN;
 };
 
 class EventSink {

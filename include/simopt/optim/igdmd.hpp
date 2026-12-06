@@ -59,6 +59,11 @@ struct StoppingRule {
     double maxSeconds = 1e30;
     double divergenceFactor = 1e2; ///< diverged if ||g~_k|| > factor ||g~_0|| (original code)
     bool stopIfNotCertified = false;
+    /// Discrepancy principle (Morozov), early stopping as a regularization for noisy data: > 0
+    /// stops at the first iterate with ||P u(z_k) - d||_2 <= discrepancy, where d is the data,
+    /// P u the model at the measurements (Problem::predictions) and discrepancy = tau delta for a
+    /// noise of norm delta, tau > 1. u(z_k) is the state of the oracle call at z_k. 0: off.
+    double discrepancy = 0.0;
 };
 
 class Igdmd {
@@ -75,6 +80,8 @@ private:
     StepRule step_;
     StoppingRule stop_;
     const instrument::EventBus* bus_;
+    Vec target_, pred_;  // data and model at the measurements (discrepancy stop)
+    double dataResidual();
 };
 
 }  // namespace simopt::optim

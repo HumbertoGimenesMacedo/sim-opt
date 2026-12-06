@@ -92,6 +92,8 @@ public:
     }
 
     Field stateField(const State& s) const { return {"u", M_ + 2, 1, x_, s.u}; }
+    bool setData(const Vec& d) { return misfit_.replace(d); }
+    void predictions(const State& s, Vec& out) const { misfit_.predict(s.u, out); }
     Measurements measurements() const {
         Measurements m;
         for (std::size_t k = 0; k < misfit_.sensors.size(); ++k) {

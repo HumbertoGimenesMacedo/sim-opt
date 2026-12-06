@@ -41,7 +41,7 @@ using KeySet = std::set<std::string>;
 const KeySet& sectionKeys(const std::string& section, const std::string& variant) {
     static const std::map<std::string, KeySet> keys = {
         {"", {"schema_version", "preset", "method", "problem", "z0", "oracle", "direction", "step", "stop",
-              "output", "label"}},
+              "output", "label", "data", "regularization"}},
         {"problem/ode", {"type", "M", "nP", "z_ref", "lambda", "lambda_target", "omega", "state_guess",
                          "adjoint_guess"}},
         {"problem/laplace", {"type", "M", "degree", "z_ref", "nu", "seed", "n_alpha", "alpha_range", "state_guess",
@@ -60,7 +60,9 @@ const KeySet& sectionKeys(const std::string& section, const std::string& variant
         // *_value: resolved values written back by build(), so a run's own config can be re-run
         {"step", {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value",
                   "zeta_value", "factor_value", "t_value", "check_admissible"}},
-        {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified"}},
+        {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified", "discrepancy"}},
+        {"data", {"noise", "seed", "tau", "delta_value"}},
+        {"regularization", {"alpha", "operator", "prior", "alpha0", "factor", "max_steps", "continuation", "alpha_value"}},
         {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };
     const std::string id = variant.empty() ? section : section + "/" + variant;
@@ -136,6 +138,8 @@ void checkKnownKeys(const json& u, const json& d) {
     checkObject(sec("step"), "step", sectionKeys("step", ""));
     checkObject(sec("stop"), "stop", sectionKeys("stop", ""));
     checkObject(sec("output"), "output", sectionKeys("output", ""));
+    checkObject(sec("data"), "data", sectionKeys("data", ""));
+    checkObject(sec("regularization"), "regularization", sectionKeys("regularization", ""));
 }
 
 json resolve(const json& user, const std::vector<std::string>& overrides) {
