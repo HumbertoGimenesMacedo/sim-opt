@@ -86,6 +86,13 @@ public:
     /// Exact constants of the gradient-error bound at z, if the problem can compute them.
     virtual std::optional<ErrorConstants> errorConstants(const Vec& /*z*/) const { return std::nullopt; }
     virtual bool providesErrorConstants() const { return false; }
+    /// State and adjoint at z by a direct method (a factorization), to rounding level, written into
+    /// `ws` so that reducedGradient and objective give the exact gradient and F(z). Used for
+    /// reference gradients (checks, H.12 measurements, Taylor tests); never inside a run. False if
+    /// the problem has no direct solver (the reference then uses its iterative solvers at a tight
+    /// tolerance).
+    virtual bool solveExact(const Vec& /*z*/, Workspace& /*ws*/) const { return false; }
+    virtual bool providesExactSolve() const { return false; }
     /// A constant step size known to work for this problem (used when the step is "auto").
     virtual std::optional<double> suggestedStep() const { return std::nullopt; }
 

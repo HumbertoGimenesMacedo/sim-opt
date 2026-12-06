@@ -109,15 +109,18 @@ def workflow():
         for x0, w, col, num, title in cards:
             _card(ax, x0, y, w, h, c, col, num, title)
         body = {
-            0: [r"state $\;A(\mathbf{z})\,u = b(\mathbf{z})$", r"adjoint $\;A^{\top}\psi = \partial F/\partial u$",
-                r"objective and gradient", r"your own solvers"],
-            1: [r"\texttt{simopt::checkGradient}", r"adjoint gradient", r"vs finite differences", r"error $\approx 10^{-8}$"],
+            0: [r"state $\;\mathbf{A}(\mathbf{z})\,\mathbf{u}(\mathbf{z}) = \mathbf{b}(\mathbf{z})$",
+                r"adjoint $\;\mathbf{A}(\mathbf{z})^{\top}\boldsymbol{\psi}(\mathbf{z})$",
+                r"$\qquad\quad = \nabla_{\mathbf{y}} F\big(\mathbf{z}, \mathbf{u}(\mathbf{z})\big)$",
+                r"objective, gradient, solvers"],
+            1: [r"\texttt{simopt::checkGradient}", r"vs finite differences", r"\texttt{simopt::taylorTest}",
+                r"remainder $O(\varepsilon^2)$"],
         }
         for k, (x0, w, *_rest) in enumerate(cards[:2]):
             for j, ln in enumerate(body[k]):
                 ax.text(x0 + 0.02, y + h - 0.28 - 0.15 * j, ln, fontsize=15.5, color=c["muted"], va="top")
         x0 = cards[2][0]
-        rows = [(r"\textbf{ARTEA}", r"tolerance of each solve"), (r"\textbf{certified} $\gamma$", r"gradient error $\le \zeta\,\|\nabla F\|$"),
+        rows = [(r"\textbf{ARTEA}", r"tolerance of each solve"), (r"\textbf{certified} $\gamma$", r"gradient error $\le \zeta\,\|\nabla\widetilde{F}(\mathbf{z}_k)\|$"),
                 (r"\textbf{IGDM-D}", r"IGD, BFGS or yours"), (r"\textbf{result}", r"$\mathbf{z}^*$, records, figures, videos")]
         for j, (a, b) in enumerate(rows):
             yy = y + h - 0.28 - 0.15 * j

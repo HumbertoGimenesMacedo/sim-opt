@@ -32,6 +32,7 @@ struct MyProblem {                                    // satisfies simopt::Reduc
 };
 
 auto check  = simopt::checkGradient(MyProblem{...}, z);   // adjoint vs finite differences
+auto taylor = simopt::taylorTest(MyProblem{...}, z);      // remainder of order 2 along a direction
 auto result = simopt::minimize(MyProblem{...}, z0);       // IBFGS + ARTEA by default
 ```
 
@@ -42,19 +43,20 @@ adjoints and videos.
 ## The idea in three steps
 
 1. **The oracle.** At the iterate \f$\mathbf{z}_k\f$, ARTEA solves the state and adjoint
-   equations only to residuals \f$R_k\f$ and \f$r_{\psi,k}\f$ with
-   \f$\|R_k\|_2 \le \gamma_{1,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$ and
-   \f$\|r_{\psi,k}\|_2 \le \gamma_{2,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$
+   equations only to residuals \f$\mathbf{R}_k\f$ and \f$\mathbf{r}_{\boldsymbol\psi,k}\f$ with
+   \f$\|\mathbf{R}_k\|_2 \le \gamma_{1,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$ and
+   \f$\|\mathbf{r}_{\boldsymbol\psi,k}\|_2 \le \gamma_{2,k} \|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\|_2\f$
    (simopt::oracle::ArteaOracle).
 2. **The certificate.** Each problem bounds the gradient error by its residuals,
-   \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\|_2 \le D_R \|R_k\|_2 + D_\psi \|r_{\psi,k}\|_2\f$
+   \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\|_2 \le D_R \|\mathbf{R}_k\|_2 + D_\psi \|\mathbf{r}_{\boldsymbol\psi,k}\|_2\f$
+   (plus a second-order term when the design enters the operator)
    (the problem's `errorConstants`, simopt::ErrorConstants), and the certified controller sets
    \f[
      \gamma_{1,k} = \frac{\hat\zeta\, w}{D_R}, \qquad
      \gamma_{2,k} = \frac{\hat\zeta\,(1 - w)}{D_\psi}, \qquad
      \hat\zeta = \frac{\zeta}{1 + \zeta},
    \f]
-   so that H.12, \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\|_2 \le \zeta \|\nabla F(\mathbf{z}_k)\|_2\f$,
+   so that H.12, \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\|_2 \le \zeta \|\nabla\widetilde{F}(\mathbf{z}_k)\|_2\f$,
    holds at every iteration (simopt::oracle::CertifiedGamma).
 3. **The descent.** IGDM-D takes any direction \f$\mathbf{s}_k\f$ that satisfies H.8 and the step
    of H.13, \f$\mathbf{z}_{k+1} = \mathbf{z}_k + t\,\mathbf{s}_k\f$ (simopt::optim::Igdmd with
@@ -70,7 +72,7 @@ The layers depend only on the ones below them; algorithms publish events and nev
 | Core | simopt | simopt::Mat, simopt::SolveControl, simopt::SolveReport, simopt::PortableRng |
 | Linear algebra | simopt::linalg | simopt::linalg::ToeplitzThomas, SOR in correction form, restarted GMRES with CGS2 |
 | Problems | simopt::problems | simopt::problems::Problem, simopt::problems::SecondOrderOde, simopt::problems::Laplace2D |
-| Oracles | simopt::oracle | simopt::oracle::GradientOracle, simopt::oracle::ArteaOracle, simopt::oracle::FixedToleranceOracle |
+| Oracles | simopt::oracle | simopt::oracle::GradientOracle, simopt::oracle::ArteaOracle, simopt::oracle::FixedToleranceOracle, simopt::oracle::DirectOracle |
 | Tolerance control | simopt::oracle | simopt::oracle::ToleranceController, simopt::oracle::FixedGamma, simopt::oracle::ScheduledGamma, simopt::oracle::CalibratedGamma, simopt::oracle::CertifiedGamma |
 | Optimization | simopt::optim | simopt::optim::Igdmd, simopt::optim::DirectionRule, simopt::optim::StepRule, simopt::optim::StoppingRule |
 | Instrumentation | simopt::instrument | simopt::instrument::EventBus, simopt::instrument::EventSink, simopt::instrument::IterationEvent |

@@ -71,7 +71,7 @@ void registerGallery() {
                                                       s.at("flux").get<double>(), s.at("sensors").get<int>(),
                                                       s.at("z_true").get<Vec>()}));
                          },
-                         false});
+                         true});
     }
     {
         const Reaction::Options d;
@@ -83,7 +83,7 @@ void registerGallery() {
                                                   s.at("source").get<double>(), s.at("sensors").get<int>(),
                                                   s.at("z_true").get<Vec>()}));
                          },
-                         false});
+                         true});
     }
     {
         const OdeExperiments::Options d;
@@ -98,7 +98,7 @@ void registerGallery() {
                              o.zTrue = s.at("z_true").get<Vec>();
                              return own(OdeExperiments(o));
                          },
-                         false});
+                         true});
     }
 }
 

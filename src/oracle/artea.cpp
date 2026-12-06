@@ -32,9 +32,19 @@ ToleranceTargets ScheduledGamma::targets(const OracleRequest& req, ProbeContext&
 
 // ---------------------------------------------------------------- reference gradient
 
-ReferenceGradient referenceGradient(const problems::Problem& p, const Vec& z, double tol) {
+ReferenceGradient referenceGradient(const problems::Problem& p, const Vec& z, double tol, bool allowDirect) {
     ReferenceGradient r;
     auto ws = p.makeWorkspace();
+    if (allowDirect && p.providesExactSolve() && p.solveExact(z, *ws)) {
+        p.reducedGradient(z, *ws, r.grad);
+        r.gradNorm = norm2(r.grad);
+        r.objective = p.objective(z, *ws);
+        r.direct = true;
+        r.ok = std::isfinite(r.gradNorm) && std::isfinite(r.objective);
+        if (r.ok) return r;
+        r = ReferenceGradient{};
+        ws = p.makeWorkspace();
+    }
     SolveControl ctl;
     ctl.tol = tol;
     const SolveReport s = p.solveState(z, ctl, *ws);
@@ -200,6 +210,29 @@ void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& 
     }
     out.certified = out.ok && rs.converged() && ra.converged();
     st.seconds = sw.seconds();
+}
+
+// ---------------------------------------------------------------- direct
+
+DirectOracle::DirectOracle(const problems::Problem& p) : problem_(p), ws_(p.makeWorkspace()) {
+    require(p.providesExactSolve(),
+            "direct oracle: the problem '" + p.name() + "' has no direct solver (solveExact)");
+}
+
+void DirectOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
+    Stopwatch sw;
+    out.reset();
+    OracleStats& st = out.stats;
+    out.ok = problem_.solveExact(req.z, *ws_);
+    st.stateSolves = st.adjointSolves = 1;
+    if (out.ok) {
+        problem_.reducedGradient(req.z, *ws_, out.grad);
+        out.gradNorm = norm2(out.grad);
+        out.ok = std::isfinite(out.gradNorm);
+    }
+    out.certified = out.ok;
+    st.seconds = sw.seconds();
+    st.stateSeconds = st.seconds;  // state and adjoint are not timed apart
 }
 
 }  // namespace simopt::oracle

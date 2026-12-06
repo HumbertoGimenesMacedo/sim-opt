@@ -11,6 +11,10 @@ and the project uses [semantic versioning](https://semver.org/).
   descriptions, ranges in the configuration layer. The optimization path is bit-for-bit
   unchanged (checked by `experiments/regression.py` on the 24 validation runs).
 - `--out` accepts any directory name (it is passed to the configuration as a JSON string).
+- The exact final gradient of a run record comes from the problem's direct solver when it has one
+  (before: the iterative solvers at tolerance 1e-11); the norms agree to about 1e-6 relative.
+  `experiments/regression.py` checks the optimization path bit for bit and reports the exact final
+  gradient norm when it changes.
 
 - The thesis problems (`SecondOrderOde`, `Laplace2D`) are written against the public contract
   (no base class); the JSON layer only translates a configuration into `simopt::Options`.
@@ -35,7 +39,7 @@ and the project uses [semantic versioning](https://semver.org/).
   source in a plate, pollution sources in a plume (advection–diffusion, GMRES), the conductivity
   of a bar (PCG), the reaction rate of a medium, and the ODE of the thesis made identifiable (leading
   coefficient fixed, a Legendre source, three experiments: condition number 4e2 instead of 3.5e11). All have state equations linear in the state,
-  certified or calibrated γ, tests (adjoint vs finite differences, recovery of the true
+  certified γ, tests (adjoint vs finite differences, recovery of the true
   parameters to 1e-6), videos and a documentation page. Each design sits where the state
   depends on it linearly when the physics allows (a quadratic objective with a unique minimizer)
   and is kept small and identifiable (a well-conditioned objective). The command line knows them as problem types (`simopt problems`,
@@ -45,6 +49,23 @@ and the project uses [semantic versioning](https://semver.org/).
   cards, also on the documentation site.
 - Animations take the problem's title from the run record and show z_k against the true
   parameters when the problem reports them.
+- **Certified γ for the operator-design problems** (`conductivity`, `reaction`,
+  `ode_experiments`): exact error constants at every z (exact state and adjoint by tridiagonal
+  LU, the linear part of the error bound exact, the second-order term bounded through
+  `Σ_j ∂A/∂z_j ≼ A` or through `‖A⁻¹‖`, `‖D₁A⁻¹‖` with perturbation bounds between anchors for the
+  ODE). Tests check the bound for any residuals and H.12 at every iteration.
+- **Exact reference gradients by direct solvers**: the optional member
+  `bool solveExact(const Vec&, State&) const` (Thomas, pivoted tridiagonal LU, banded LU, the sine
+  transform), implemented by the two thesis problems and the six gallery problems. Reference
+  gradients (`referenceGradient`, the H.12 measurements of a run, `checkGradient`, the final
+  "exact gradient" of every run record) use it when the problem has it; iterative solves at a tight
+  tolerance remain the fallback.
+- **Taylor test** of the adjoint gradient (`simopt::taylorTest`, and in `simopt check-gradient`):
+  the remainder `|F(z+εv) − F(z) − ε∇F(z)ᵀv|` must decrease as ε², and the observed order is
+  reported per halving of ε. A wrong gradient gives order 1.
+- **`direct` oracle** (`oracle.type = "direct"`, `OracleOptions::Kind::Direct`): the exact
+  gradient by the problem's direct solver at every iterate, for the comparison of the inexact
+  methods with exact gradients computed the cheap way (`experiments/e11_exact_vs_inexact.py`).
 
 ### Fixed
 

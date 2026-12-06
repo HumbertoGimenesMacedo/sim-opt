@@ -81,6 +81,15 @@ public:
     }
 
     std::optional<ErrorConstants> errorConstants(const Vec&) const { return constants_; }
+    /// State and adjoint by Thomas (exact reference gradients).
+    bool solveExact(const Vec& z, State& s) const {
+        for (int i = 1; i <= M_; ++i) s.u[i] = rhs(z, i);
+        s.u[0] = s.u[M_ + 1] = 0.0;
+        exact_.solve(s.u.data() + 1);
+        misfit_.derivative(s.u, s.psi);
+        exact_.solve(s.psi.data() + 1);
+        return true;
+    }
 
     Field stateField(const State& s) const { return {"u", M_ + 2, 1, x_, s.u}; }
     Measurements measurements() const {

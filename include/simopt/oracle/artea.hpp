@@ -61,4 +61,21 @@ private:
     long maxIters_;
 };
 
+/// The exact gradient at every request by the problem's direct solver (Problem::solveExact): the
+/// baseline "exact gradients computed the cheap way" for problems small or structured enough to be
+/// factorized. Not ok where solveExact fails.
+class DirectOracle final : public GradientOracle {
+public:
+    explicit DirectOracle(const problems::Problem& p);
+    void evaluateInto(const OracleRequest& req, OracleResult& out) override;
+    double objective(const Vec& z) const override { return problem_.objective(z, *ws_); }
+    std::string name() const override { return "direct"; }
+    const problems::Problem& problem() const override { return problem_; }
+    const problems::Workspace& workspace() const override { return *ws_; }
+
+private:
+    const problems::Problem& problem_;
+    std::unique_ptr<problems::Workspace> ws_;
+};
+
 }  // namespace simopt::oracle

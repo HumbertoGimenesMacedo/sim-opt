@@ -217,6 +217,80 @@ private:
 };
 }  // namespace
 
+namespace {
+/// T x = b in place for the tridiagonal Toeplitz T = (sub, diag, sup) of order n: Gaussian
+/// elimination with partial pivoting (LAPACK dgtsv), O(n) and without allocation (w: 3n doubles).
+/// False if T is singular.
+bool pivotedTridiagonalSolve(int n, double sub, double diag, double sup, double* b, double* w) {
+    double* d = w;
+    double* du = w + n;
+    double* du2 = w + 2 * n;
+    for (int i = 0; i < n; ++i) {
+        d[i] = diag;
+        du[i] = sup;
+        du2[i] = 0.0;
+    }
+    for (int i = 0; i + 1 < n; ++i) {
+        if (std::abs(d[i]) >= std::abs(sub)) {
+            if (d[i] == 0.0) return false;
+            const double f = sub / d[i];
+            d[i + 1] -= f * du[i];
+            b[i + 1] -= f * b[i];
+        } else {  // interchange rows i and i+1
+            const double f = d[i] / sub;
+            d[i] = sub;
+            const double t = du[i];
+            du[i] = d[i + 1];
+            d[i + 1] = t - f * d[i + 1];
+            if (i + 2 < n) {
+                du2[i] = du[i + 1];
+                du[i + 1] = -f * du2[i];
+            }
+            const double tb = b[i];
+            b[i] = b[i + 1];
+            b[i + 1] = tb - f * b[i];
+        }
+    }
+    if (d[n - 1] == 0.0) return false;
+    b[n - 1] /= d[n - 1];
+    if (n > 1) b[n - 2] = (b[n - 2] - du[n - 2] * b[n - 1]) / d[n - 2];
+    for (int i = n - 3; i >= 0; --i) b[i] = (b[i] - du[i] * b[i + 1] - du2[i] * b[i + 2]) / d[i];
+    return true;
+}
+}  // namespace
+
+bool SecondOrderOde::solveExact(const Vec& z, State& ws) const {
+    const Coeffs k = coeffs(z);
+    {
+        Vec& u = ws.u;
+        u[0] = z[6];
+        u[P_ - 1] = z[7];
+        for (int j = 1; j <= M_; ++j) u[j] = ws.f[j] = z[3] + z[4] * x_[j] + z[5] * x2_[j];
+        u[1] -= k.a * z[6];
+        u[M_] -= k.c * z[7];
+        if (!pivotedTridiagonalSolve(M_, k.a, k.b, k.c, u.data() + 1, ws.lu.data())) return false;
+        // the adjoint as in solveAdjoint, with A^T psi = dF/du solved exactly
+        std::fill(ws.d.begin(), ws.d.end(), 0.0);
+        double dLeft = 0.0, dRight = 0.0;
+        for (std::size_t i = 0; i < I_.size(); ++i) {
+            const int j = I_[i];
+            const double v = 2.0 * (u[j] - uStar_[i]);
+            if (j == 0) dLeft = v;
+            else if (j == P_ - 1) dRight = v;
+            else ws.d[j] = v;
+        }
+        Vec& y = ws.y;
+        std::copy(ws.d.begin(), ws.d.end(), y.begin());
+        y[0] = 0.0;
+        y[P_ - 1] = 0.0;
+        if (!pivotedTridiagonalSolve(M_, k.c, k.b, k.a, y.data() + 1, ws.lu.data())) return false;
+        ws.psiLeft = dLeft - k.a * y[1];
+        ws.psiRight = dRight - k.c * y[M_];
+    }
+    ws.hasState = ws.hasAdjoint = true;
+    return true;
+}
+
 std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const {
     // Interior unknowns j = 1..M (index j-1). A = T(a, b, c) (sub, diag, super), R = A u~ - f,
     // A' psi = d(u) with d = 2 S'S (u - u*), r = A' psi~ - d(u~). The gradient is

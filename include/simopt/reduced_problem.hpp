@@ -31,6 +31,7 @@
 /// | `std::string name() const`                              | run records                                      |
 /// | `std::size_t stateDim() const`                          | run records                                      |
 /// | `std::optional<ErrorConstants> errorConstants(const Vec&) const` | certified gamma (H.12 at every iteration) |
+/// | `bool solveExact(const Vec&, State&) const`             | exact reference gradients by a direct solver (checks, H.12 measurements) |
 /// | `bool constantHessian() const`                          | theory step: exact Lipschitz constant            |
 /// | `void resetWarmStart(State&, Equation) const`           | cold starts of calibration probes (default: fresh State) |
 /// | `Field stateField(const State&) const`                  | field output, animations                         |
@@ -115,6 +116,11 @@ public:
         else return std::nullopt;
     }
     bool providesErrorConstants() const override { return kHasConstants; }
+    bool solveExact(const Vec& z, problems::Workspace& w) const override {
+        if constexpr (kHasExact) return p_->solveExact(z, state(w));
+        else return false;
+    }
+    bool providesExactSolve() const override { return kHasExact; }
 
     /// Without the member, the whole State is replaced by a fresh makeState() (both equations
     /// cold-start; the oracle always solves the state again after a reset).
@@ -147,6 +153,9 @@ public:
 private:
     static constexpr bool kHasConstants = requires(const P& q, const Vec& z) {
         { q.errorConstants(z) } -> std::convertible_to<std::optional<ErrorConstants>>;
+    };
+    static constexpr bool kHasExact = requires(const P& q, const Vec& z, State& s) {
+        { q.solveExact(z, s) } -> std::convertible_to<bool>;
     };
     struct Box final : problems::Workspace {
         explicit Box(const P& p) : s(p.makeState()) {}

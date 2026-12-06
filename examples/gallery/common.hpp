@@ -37,9 +37,9 @@ inline double spectralNormRows(const std::vector<Vec>& rows) {
 /// General tridiagonal solve (Thomas, no pivoting: the gallery matrices are diagonally dominant
 /// M-matrices or Jacobians close to them). a: sub-diagonal (a[0] unused), b: diagonal,
 /// c: super-diagonal (c[n-1] unused); d: right-hand side on entry, solution on exit.
-inline void thomas(const Vec& a, const Vec& b, const Vec& c, Vec& d) {
+inline void thomas(const Vec& a, const Vec& b, const Vec& c, Vec& d, Vec& cp) {
     const std::size_t n = b.size();
-    Vec cp(n);
+    cp.resize(n);
     double m = b[0];
     cp[0] = c[0] / m;
     d[0] /= m;
@@ -49,6 +49,101 @@ inline void thomas(const Vec& a, const Vec& b, const Vec& c, Vec& d) {
         d[i] = (d[i] - a[i] * d[i - 1]) / m;
     }
     for (std::size_t i = n - 1; i-- > 0;) d[i] -= cp[i] * d[i + 1];
+}
+inline void thomas(const Vec& a, const Vec& b, const Vec& c, Vec& d) {
+    Vec cp;
+    thomas(a, b, c, d, cp);
+}
+
+/// LU with partial pivoting of a constant-coefficient (Toeplitz) tridiagonal matrix, as LAPACK's
+/// dgttrf/dgttrs: for operators that need not be diagonally dominant at every design z, where the
+/// error constants must not fail. solve(b): A x = b in place; transposed: the factors of A^T are
+/// built by swapping sub and super.
+class PivotedTridiagonal {
+public:
+    PivotedTridiagonal() = default;
+    PivotedTridiagonal(int n, double sub, double diag, double sup) { factor(n, sub, diag, sup); }
+    /// Factors A = (sub, diag, sup) of order n, reusing the storage of a previous factorization.
+    void factor(int n, double sub, double diag, double sup) {
+        n_ = n;
+        dl_.assign(std::max(n - 1, 0), sub);
+        d_.assign(n, diag);
+        du_.assign(std::max(n - 1, 0), sup);
+        du2_.assign(std::max(n - 2, 0), 0.0);
+        swap_.assign(std::max(n - 1, 0), 0);
+        for (int i = 0; i + 1 < n; ++i) {
+            if (std::abs(d_[i]) >= std::abs(dl_[i])) {
+                require(d_[i] != 0.0, "PivotedTridiagonal: singular matrix");
+                const double f = dl_[i] / d_[i];
+                dl_[i] = f;
+                d_[i + 1] -= f * du_[i];
+            } else {
+                const double f = d_[i] / dl_[i];
+                d_[i] = dl_[i];
+                dl_[i] = f;
+                const double t = du_[i];
+                du_[i] = d_[i + 1];
+                d_[i + 1] = t - f * d_[i + 1];
+                if (i + 2 < n) {
+                    du2_[i] = du_[i + 1];
+                    du_[i + 1] = -f * du_[i + 1];
+                }
+                swap_[i] = 1;
+            }
+        }
+        require(n == 0 || d_[n - 1] != 0.0, "PivotedTridiagonal: singular matrix");
+    }
+    void solve(double* b) const {
+        const int n = n_;
+        for (int i = 0; i + 1 < n; ++i) {
+            if (!swap_[i]) {
+                b[i + 1] -= dl_[i] * b[i];
+            } else {
+                const double t = b[i];
+                b[i] = b[i + 1];
+                b[i + 1] = t - dl_[i] * b[i];
+            }
+        }
+        b[n - 1] /= d_[n - 1];
+        if (n > 1) b[n - 2] = (b[n - 2] - du_[n - 2] * b[n - 1]) / d_[n - 2];
+        for (int i = n - 3; i >= 0; --i) b[i] = (b[i] - du_[i] * b[i + 1] - du2_[i] * b[i + 2]) / d_[i];
+    }
+
+private:
+    int n_ = 0;
+    std::vector<double> dl_, d_, du_, du2_;
+    std::vector<unsigned char> swap_;
+};
+
+/// Upper bound of ||B||_2 for an n x n matrix stored column-major:
+/// min(||B||_F, sqrt(||B||_1 ||B||_inf)), inflated by 1e-10 for rounding.
+inline double normBound(const Vec& B, int n) {
+    Vec col(n, 0.0), row(n, 0.0);
+    double fro2 = 0.0;
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            const double t = std::abs(B[static_cast<std::size_t>(j) * n + i]);
+            col[j] += t;
+            row[i] += t;
+            fro2 += t * t;
+        }
+    const double n1 = *std::max_element(col.begin(), col.end());
+    const double nInf = *std::max_element(row.begin(), row.end());
+    return (1.0 + 1e-10) * std::min(std::sqrt(fro2), std::sqrt(n1 * nInf));
+}
+
+/// Error constants of a problem R(z, u) = A(z) u - b(z), F = f(u), whose design enters A(z)
+/// (the gradient g_j = psi' q_j(u) with q_j = db/dz_j - dA/dz_j u is bilinear in (u, psi)).
+/// With du = A^-1 R and dpsi = A^-T (P du + r), P the Hessian of the misfit,
+///     g~ - grad F = H R + G r - (dpsi' dA/dz_j du)_j,
+///     G rows: g_j = A^-1 q_j(u(z)),   H rows: h_j = A^-T (P g_j + p_j),  p_j = -dA/dz_j' psi(z).
+/// The linear part is exact: D_R = ||H||_2, D_psi = ||G||_2 (rows over the whole state).
+inline ErrorConstants linearErrorConstants(const std::vector<Vec>& H, const std::vector<Vec>& G) {
+    ErrorConstants c;
+    c.state = (1.0 + 1e-10) * spectralNormRows(H);
+    c.adjoint = (1.0 + 1e-10) * spectralNormRows(G);
+    c.dependsOnZ = true;
+    return c;
 }
 
 /// `count` sensor positions spread evenly over the n unknowns 0..n-1 (sorted, distinct).
@@ -199,6 +294,20 @@ private:
     int n_ = 0, bw_ = 0;
     Vec a_;
 };
+
+/// Banded LU (bandwidth N) of a 5-point stencil operator on the N x N interior of a padded grid,
+/// interior index k = (ix - 1) N + (iy - 1): exact solves for the error constants and the exact
+/// reference gradients.
+inline BandLU stencilLU(const Stencil5& A, int N) {
+    return BandLU(N * N, N, [&](int i, int j) {
+        if (i == j) return A.c;
+        if (j == i - N) return A.w;
+        if (j == i + N) return A.e;
+        if (j == i - 1 && i % N != 0) return A.s;
+        if (j == i + 1 && j % N != 0) return A.n;
+        return 0.0;
+    });
+}
 
 /// Interior of a padded (N+2)^2 grid vector, as a dense vector of N^2 entries (same order).
 inline Vec interior(const Vec& padded, int N) {

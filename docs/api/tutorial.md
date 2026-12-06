@@ -4,13 +4,15 @@
 
 SimOpt solves **reduced-space** problems (thesis, Sec. 2.2): a design vector
 \f$\mathbf{z}\in\mathbb{R}^n\f$, a state \f$\mathbf{u}(\mathbf{z})\f$ defined by a discretized
-equation \f$R(\mathbf{z},\mathbf{u}) = 0\f$, and an objective
-\f$F(\mathbf{z}) = f(\mathbf{z}, \mathbf{u}(\mathbf{z}))\f$. Its gradient comes from the adjoint
-equation,
+equation \f$\mathbf{R}(\mathbf{z},\mathbf{y}) = \mathbf{0}\f$, linear in the state variable \f$\mathbf{y}\f$ and solved by
+\f$\mathbf{y} = \mathbf{u}(\mathbf{z})\f$, and the reduced objective \f$\widetilde{F}(\mathbf{z}) = F(\mathbf{z}, \mathbf{u}(\mathbf{z}))\f$. Its gradient comes from the adjoint
+\f$\boldsymbol{\psi}(\mathbf{z})\f$,
 \f[
-  \Big(\frac{\partial R}{\partial \mathbf{u}}\Big)^{\!T} \boldsymbol\psi = \frac{\partial f}{\partial \mathbf{u}},
+  \left(\left.\frac{\partial \mathbf{R}}{\partial \mathbf{y}}\right\vert_{(\mathbf{z},\,\mathbf{u}(\mathbf{z}))}\right)^{\!\top} \boldsymbol{\psi}(\mathbf{z})
+  = \nabla_{\mathbf{y}} F\big(\mathbf{z}, \mathbf{u}(\mathbf{z})\big),
   \qquad
-  \nabla F(\mathbf{z}) = \frac{\partial f}{\partial \mathbf{z}} - \Big(\frac{\partial R}{\partial \mathbf{z}}\Big)^{\!T} \boldsymbol\psi .
+  \nabla\widetilde{F}(\mathbf{z}) = \nabla_{\mathbf{z}} F\big(\mathbf{z}, \mathbf{u}(\mathbf{z})\big)
+  - \left(\left.\frac{\partial \mathbf{R}}{\partial \mathbf{z}}\right\vert_{(\mathbf{z},\,\mathbf{u}(\mathbf{z}))}\right)^{\!\top} \boldsymbol{\psi}(\mathbf{z}) .
 \f]
 You bring the equations and the iterative solvers; SimOpt brings the oracle that decides how
 accurately to solve them at each iteration (ARTEA), the descent method (IGDM-D) and the theory
@@ -28,13 +30,13 @@ inside.
 | `struct State` | approximations of \f$\mathbf{u}\f$ and \f$\boldsymbol\psi\f$ (the warm starts of the next solves), work buffers |
 | `std::size_t designDim() const` | \f$n\f$ |
 | `State makeState() const` | a fresh state |
-| `SolveReport solveState(z, ctl, State&) const` | iterate on \f$R(\mathbf{z},\mathbf{u}) = 0\f$ until \f$\|R\|_2 <\f$ `ctl.tol`; report the final residual |
+| `SolveReport solveState(z, ctl, State&) const` | iterate on \f$\mathbf{R}(\mathbf{z},\mathbf{y}) = \mathbf{0}\f$ until \f$\|\mathbf{R}\|_2 <\f$ `ctl.tol`; report the final residual |
 | `SolveReport solveAdjoint(z, ctl, State&) const` | the same for the adjoint, at the state held by `State` |
-| `double objective(z, const State&) const` | \f$f(\mathbf{z},\mathbf{u})\f$ with the current state (no solve) |
+| `double objective(z, const State&) const` | \f$F(\mathbf{z},\widetilde{\mathbf{u}})\f$ with the current approximation \f$\widetilde{\mathbf{u}}\f$ of the state (no solve) |
 | `void gradient(z, const State&, Vec& g) const` | the reduced gradient with the current \f$(\mathbf{u},\boldsymbol\psi)\f$ |
 
 The residuals are the heart of the method: ARTEA certifies the gradient through them, so the
-solvers must stop on \f$\|R\|_2\f$ (not on a relative change) and report it in
+solvers must stop on \f$\|\mathbf{R}\|_2\f$ (not on a relative change) and report it in
 simopt::SolveReport::residual. Fill simopt::SolveReport::work with a flop count if you can (the
 certified controller splits the error budget by cost; otherwise the iteration count is used).
 
@@ -50,7 +52,8 @@ Detected at compile time; leave out what you do not have.
 | Member | What it enables |
 |---|---|
 | `std::optional<ErrorConstants> errorConstants(const Vec& z) const` | **certified** tolerances: H.12 at every iteration (see below) |
-| `bool constantHessian() const` | quadratic \f$F\f$: the Lipschitz constant estimated once is exact (theory step with \f$\theta = 0.99\f$, no re-estimates) |
+| `bool solveExact(const Vec& z, State& s) const` | a direct solver for the state and the adjoint: exact reference gradients (checks, H.12 measurements, Taylor test) and the `Direct` oracle |
+| `bool constantHessian() const` | quadratic \f$\widetilde{F}\f$: the Lipschitz constant estimated once is exact (theory step with \f$\theta = 0.99\f$, no re-estimates) |
 | `void resetWarmStart(State&, Equation) const` | cold start of one equation (default: a fresh `State`) |
 | `Field stateField(const State&) const` | field output and animations (command-line program) |
 | `Measurements measurements() const` | plots of the data |
@@ -58,21 +61,34 @@ Detected at compile time; leave out what you do not have.
 | `std::string name() const`, `std::size_t stateDim() const`, `describe()` | run records |
 
 **Error constants.** If you can bound the gradient error by the residuals,
-\f$\|\overline{\nabla}\widetilde F(\mathbf{z}) - \nabla F(\mathbf{z})\|_2 \le D_R\|R\|_2 + D_\psi\|r_\psi\|_2\f$,
-return \f$(D_R, D_\psi)\f$ in simopt::ErrorConstants. For a linear state equation
-\f$A\mathbf{u} = B\mathbf{z}\f$ with a least-squares misfit the error is linear in the residuals
+\f$\|\overline{\nabla}\widetilde F(\mathbf{z}) - \nabla\widetilde{F}(\mathbf{z})\|_2 \le D_R\|\mathbf{R}\|_2 + D_\psi\|\mathbf{r}_{\boldsymbol\psi}\|_2\f$,
+return \f$(D_R, D_\psi)\f$ in simopt::ErrorConstants. For a state equation
+\f$\mathbf{A}\,\mathbf{u}(\mathbf{z}) = \mathbf{B}\,\mathbf{z}\f$ with a least-squares misfit the error is linear in the residuals
 and the constants are norms of fixed matrices (`tests/toy_problem.hpp` computes them for a
 small problem; simopt::problems::Laplace2D does it with a sine transform). Without them, SimOpt
 calibrates the constants from probe gradients during the run (simopt::oracle::CalibratedGamma).
+When the design enters the operator, \f$\mathbf{A}(\mathbf{z})\,\mathbf{u}(\mathbf{z}) = \mathbf{b}(\mathbf{z})\f$, the gradient is
+bilinear in \f$(\mathbf{u}, \boldsymbol\psi)\f$ and the bound gains a second-order term
+\f$q\,\|\mathbf{R}\|_2\,(s\,\|\mathbf{R}\|_2 + \|\mathbf{r}_{\boldsymbol\psi}\|_2)\f$ (`quadratic`, `stateGain`); the gallery's
+`conductivity`, `reaction` and `ode_experiments` derive it (see their headers).
 
 ## 2. Check the adjoint
 
-A wrong adjoint is the usual bug. Compare it with central differences once, at any point:
+A wrong adjoint is the usual bug. Check it once, at any point, against central differences and
+by the Taylor test:
 
 \snippet quickstart.cpp check
 
-`relativeError` should be around \f$10^{-7}\f$ or below (simopt::checkGradient). The same header
-offers simopt::referenceGradient (tight tolerances), simopt::estimateCurvature (the Hessian
+`relativeError` should be around \f$10^{-7}\f$ or below (simopt::checkGradient). The Taylor test
+(simopt::taylorTest) halves \f$\varepsilon\f$ along a direction \f$\mathbf{v}\f$ and reports the observed
+order of the remainder
+\f[
+  r_2(\varepsilon) = \big|\widetilde{F}(\mathbf{z} + \varepsilon\mathbf{v}) - \widetilde{F}(\mathbf{z}) - \varepsilon\,\nabla\widetilde{F}(\mathbf{z})^{\top}\mathbf{v}\big| ,
+\f]
+which is 2 if and only if the adjoint gradient is the derivative of \f$\widetilde{F}\f$ (a wrong gradient gives
+order 1), down to the rounding level of \f$\widetilde{F}\f$. Both checks solve exactly when the problem has
+`solveExact`. The same header offers simopt::referenceGradient (the exact gradient: direct solver,
+or tight tolerances), simopt::estimateCurvature (the Hessian
 spectrum: \f$L\f$ and the condition number) and simopt::admissibleStep (the H.13 bound on a
 constant step).
 
@@ -96,7 +112,7 @@ recommended preset.
 | Family | Choices | Notes |
 |---|---|---|
 | Method presets | simopt::Options::gd(), simopt::Options::igd(), simopt::Options::ibfgs() (default) | exact gradients + steepest descent; ARTEA + steepest descent; ARTEA + BFGS |
-| Oracle | `Artea` (Alg. 7), `FixedTolerance` | ARTEA parameters in simopt::oracle::ArteaParams (\f$\rho\f$, floors, ceilings) |
+| Oracle | `Artea` (Alg. 7), `FixedTolerance`, `Direct` | ARTEA parameters in simopt::oracle::ArteaParams (\f$\rho\f$, floors, ceilings); `FixedTolerance`: the exact gradient of the thesis (iterative solves at \f$\tau_R = \tau_\psi\f$); `Direct`: the exact gradient by the problem's `solveExact` |
 | \f$\gamma\f$ | `Auto`, `Certified`, `Calibrated`, `Fixed`, `Scheduled`, `Custom` | `Auto`: certified if the problem gives error constants, else calibrated; \f$\zeta = \text{safety}\cdot c_1'/c_2'\f$ |
 | Direction | `SteepestDescent`, `Bfgs`, `Custom` | always under simopt::optim::H8Safeguard: any rule keeps the theory |
 | Step | `Theory` (default), `Constant`, `Diminishing` | Theory: \f$t = \theta\,\text{factor}/L_k\f$ (H.13, Thm. 6.4); Diminishing: \f$t/(k+b)\f$ (Sec. 6.2.2) |

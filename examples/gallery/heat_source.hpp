@@ -35,6 +35,7 @@ public:
         require(N_ >= 8 && opt_.zTrue.size() == 4, "heat_source: need N >= 8 and z_true with 4 entries");
         const double ih2 = 1.0 / (h_ * h_);
         A_ = {4.0 * ih2, -ih2, -ih2, -ih2, -ih2};
+        lu_ = stencilLU(A_, N_);
         omega_ = 2.0 / (1.0 + std::sin(std::numbers::pi * h_));
         for (int i = 0; i < P_; ++i) x_.push_back(i * h_);
         misfit_.sensors = latticeSensors(N_, opt_.sensors);
@@ -67,6 +68,20 @@ public:
     void resetWarmStart(State& s, Equation eq) const {
         Vec& v = eq == Equation::State ? s.u : s.psi;
         std::fill(v.begin(), v.end(), 0.0);
+    }
+
+    /// State and adjoint by banded LU of the 5-point Laplacian (exact reference gradients).
+    bool solveExact(const Vec& z, State& s) const {
+        std::fill(s.f.begin(), s.f.end(), 0.0);
+        source(z, s.f);
+        Vec w = interior(s.f, N_);
+        lu_.solve(w.data());
+        s.u = padded(w, N_);
+        misfit_.derivative(s.u, s.d);
+        w = interior(s.d, N_);
+        lu_.solve(w.data());  // A is symmetric
+        s.psi = padded(w, N_);
+        return true;
     }
 
     std::optional<ErrorConstants> errorConstants(const Vec& z) const {
@@ -126,6 +141,7 @@ private:
     int N_, P_;
     double h_, omega_;
     Stencil5 A_;
+    BandLU lu_;
     Vec x_;
     Misfit misfit_;
 };

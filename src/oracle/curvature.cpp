@@ -18,8 +18,10 @@ CurvatureEstimate estimateCurvature(const problems::Problem& p, const Vec& z, do
         Vec zp = z, zm = z;
         zp[j] += h;
         zm[j] -= h;
-        const auto gp = referenceGradient(p, zp, tol);
-        const auto gm = referenceGradient(p, zm, tol);
+        // the iterative solvers even when a direct one exists: the step rule of a run depends on
+        // this estimate, and runs stay bit-for-bit those of SimOpt 2.0
+        const auto gp = referenceGradient(p, zp, tol, false);
+        const auto gm = referenceGradient(p, zm, tol, false);
         c.gradients += 2;
         for (std::size_t i = 0; i < m; ++i) c.hessian(i, j) = (gp.grad[i] - gm.grad[i]) / (2.0 * h);
     }
