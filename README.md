@@ -557,6 +557,37 @@ cost.
 
 </details>
 
+### Exact gradients by a direct solver
+
+The thesis compares the inexact methods with exact gradients obtained from the same iterative
+solvers at a fixed tight tolerance, the situation of a problem too large to factorize. When the
+state matrix *can* be factorized, the exact gradient
+$`\nabla\widetilde{F}(\mathbf{z}_k)`$ costs one direct state solve and one direct adjoint solve per
+iterate. [E11](experiments/e11_exact_vs_inexact.py) runs the same direction and stopping rule with
+three oracles: ARTEA with certified γ, the thesis's fixed-tolerance exact gradient, and the
+problem's direct solver (`oracle.type = "direct"`). Because the theory step depends on ζ, each exact
+oracle also runs with the inexact run's steps.
+
+<p align="center">
+<img src="docs/figures/e11_times.png" alt="Wall time to convergence: inexact, exact by iterative solvers, exact by a direct solver" width="88%">
+</p>
+
+- **Against the thesis baseline**, the inexact method wins in all 14 cases, by 2.2× to 121×. One
+  run of that baseline (heat source) hits the 600 s limit.
+- **Against a direct solver**, the exact gradient is faster in 12 of 14 cases:
+  - 3–35× on the gallery;
+  - 2.6–3.4× on Laplace;
+  - 1.2–2.6× on the thesis ODE with GD.
+- **The inexact method stays ahead only on the thesis ODE with BFGS**, by 1.9× (M = 32) and 1.2×
+  (M = 64). On this badly conditioned objective a direct solve per iterate costs about as much as
+  a warm-started inexact one. With an exact gradient, BFGS also takes 1.6–5.2× more iterations.
+
+These problems have at most 4·10³ unknowns. They are 1-D tridiagonal systems, banded 2-D systems
+whose factors are kept when the matrix does not depend on z, and the fast sine transform for
+Laplace. At that size a direct iterate takes from microseconds (1-D) to a millisecond (2-D), so the inexact method pays off where
+factorizing is out of reach: large 3-D or matrix-free operators. Details are in
+[PARAMETERS.md](docs/PARAMETERS.md#e11--exact-gradients-by-a-direct-solver).
+
 <details>
 <summary><b>Parameter studies</b>: how the <code>recommended</code> values were chosen</summary>
 

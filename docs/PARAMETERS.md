@@ -431,3 +431,67 @@ baseline so that it builds anywhere, ARM included; on x86-64 use `x86-64-v3` for
 on other machines and `native` for local studies. The validation table above was measured with
 `release`.
 
+
+### E11 — exact gradients by a direct solver
+
+`experiments/e11_exact_vs_inexact.py`, `recommended` preset, the fastest of 3 repeats (one for runs
+over 20 s), stop at the gradient tolerance of each problem, 600 s limit. The same direction (IBFGS /
+BFGS or IGD / GD) and stopping rule with four gradients:
+
+- **inexact**: ARTEA with certified γ;
+- **iterative**: the exact gradient of the thesis, from the same solvers at the fixed tolerance
+  `τ_R = τ_ψ` = ARTEA's floor;
+- **direct**: `oracle.type = "direct"`, one direct state solve and one direct adjoint solve per
+  iterate;
+- **direct, same step**: direct, with the ζ of the inexact run in the theory step.
+
+The theory step `t = factor(ζ)/L` grows as ζ → 0. An exact oracle therefore takes longer steps than
+the inexact one, which changes the path, so the last variant isolates the cost of the gradients.
+
+The direct solvers (`Problem::solveExact`) are:
+
+- the thesis ODE, conductivity, reaction and ODE with 3 experiments: tridiagonal LU, refactored at
+  every z because the matrix depends on it;
+- beam: Thomas;
+- heat source and plume: banded LU, factorized once because the matrix does not depend on z;
+- Laplace: the fast sine transform.
+
+Time in seconds, with iterations in parentheses:
+
+| case | inexact | iterative | direct | direct, same step | best direct / inexact |
+|---|---:|---:|---:|---:|---:|
+| ODE M=32 BFGS | 1.10 (1.19e6) | 6.35 (1.78e6) | 2.11 (1.89e6) | 3.52 (3.17e6) | 1.93 |
+| ODE M=32 GD | 1.22 (2.15e6) | 3.54 (1.00e6) | 1.02 (1.00e6) | 2.08 (2.15e6) | 0.83 |
+| ODE M=64 BFGS | 3.63 (6.23e5) | 29.5 (2.00e6) | 4.26 (2.11e6) | 6.55 (3.25e6) | 1.17 |
+| ODE M=64 GD | 6.59 (2.90e6) | 19.5 (1.35e6) | 2.51 (1.35e6) | 5.41 (2.90e6) | 0.38 |
+| Laplace M=32 BFGS | 0.085 (478) | 1.94 (3671) | 0.180 (3671) | 0.033 (474) | 0.39 |
+| Laplace M=32 GD | 0.527 (16550) | 2.16 (3356) | 0.170 (3356) | 0.768 (16554) | 0.32 |
+| Laplace M=64 BFGS | 0.755 (467) | 17.2 (4769) | 1.69 (4769) | 0.235 (466) | 0.31 |
+| Laplace M=64 GD | 6.09 (29263) | 29.2 (5936) | 1.79 (5936) | 8.57 (29265) | 0.29 |
+| beam | 1.40 (27292) | 6.68 (12597) | 0.040 (12597) | 0.063 (27267) | 0.029 |
+| heat source | 46.3 (8117) | 600, limit (25725) | 96.2 (104779) | 8.18 (8117) | 0.18 |
+| plume | 0.461 (143) | 55.6 (90) | 0.146 (90) | 0.168 (144) | 0.32 |
+| conductivity | 0.873 (32637) | 5.16 (13174) | 0.039 (13142) | 0.086 (30513) | 0.045 |
+| reaction | 1.01 (14994) | 2.21 (6476) | 0.074 (6476) | 0.121 (15105) | 0.074 |
+| ODE, 3 experiments | 2.83 (23058) | 13.8 (8937) | 0.270 (8937) | 0.530 (23060) | 0.095 |
+
+- **Against the thesis's exact baseline**, the inexact method is 2.2× to 121× faster. This is the
+  comparison the thesis makes: the case where factorizing is not possible.
+- **Against a direct solver**, the exact gradient wins in 12 of 14 cases:
+  - 3–35× on the gallery;
+  - 2.6–3.4× on Laplace;
+  - 1.2–2.6× on the thesis ODE with GD.
+- **On the thesis ODE with BFGS the inexact method stays ahead**: 1.9× at M = 32, 1.2× at M = 64.
+  - The cost per iterate is not the reason. At M = 32 a direct iterate costs 1.1 µs against
+    0.9 µs inexact; at M = 64 it costs 2.0 µs against 5.8 µs.
+  - The path is. On this objective (condition number 3.5·10¹¹), BFGS with exact gradients needs
+    1.6–5.2× more iterations.
+- **The step rule matters as much as the oracle.** For the heat source the exact theory step
+  needs 13× more iterations than the inexact one (IBFGS rejects most of its directions). With the
+  inexact run's ζ, the direct oracle follows the same 8117 iterations in 8.2 s instead of 46 s.
+
+A direct iterate here costs from a few µs (1-D) to about 1 ms (heat source, 63² unknowns), because
+the systems are small (at most about 4·10³ unknowns) and tridiagonal, banded or diagonalizable by
+sine transforms. The case for the inexact methods is a
+state equation that cannot be factorized at an acceptable cost: 3-D, large, or available only as
+a matrix-free operator. There the thesis's comparison is the right one.

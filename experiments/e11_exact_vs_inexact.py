@@ -20,7 +20,7 @@ Short cases are run `REPEATS` times and the fastest wall time is kept. Every run
 gradient norm at its final point (by the direct solver), so all are checked against the same
 criterion.
 
-    python experiments/e11_exact_vs_inexact.py [--quick]
+    python experiments/e11_exact_vs_inexact.py [--quick | --figure]
 writes runs/experiments/e11_exact_vs_inexact/{results.csv, speedups.csv, e11_times.png}."""
 from __future__ import annotations
 
@@ -124,31 +124,51 @@ def summarize(df: pd.DataFrame, root):
     return t
 
 
-def figure(t: pd.DataFrame, root):
+PRETTY = {"ode": "ODE", "laplace": "Laplace", "beam": "beam", "heat_source": "heat source", "plume": "plume",
+          "conductivity": "conductivity", "reaction": "reaction", "ode_experiments": "ODE, 3 experiments"}
+
+
+def label(case: str, direction: str) -> str:
+    head, _, m = case.rpartition("_M")
+    name = f"{PRETTY[head]}, $M = {m}$" if head in ("ode", "laplace") else PRETTY[case]
+    return f"{name} ({'BFGS' if direction == 'bfgs' else 'GD'})"
+
+
+def figure(df: pd.DataFrame, t: pd.DataFrame, root):
     import matplotlib.pyplot as plt
     import numpy as np
 
     style.use()
-    labels = [f"{c} ({'BFGS' if d == 'bfgs' else 'GD'})".replace("_", r"\_") for c, d in t.index]
     y = np.arange(len(t))
-    fig, ax = plt.subplots(figsize=(7.2, 0.42 * len(t) + 1.2))
+    fig, ax = plt.subplots(figsize=(7.2, 0.46 * len(t) + 1.4))
     cols = [("inexact", r"inexact (ARTEA, certified $\gamma$)", style.PALETTE[0]),
-            ("exact_iterative", "exact, iterative solvers at a fixed tolerance", style.PALETTE[1]),
+            ("exact_iterative", "exact, iterative solvers at a fixed tolerance (thesis)", style.PALETTE[1]),
             ("exact_direct", "exact, direct solver", style.PALETTE[2]),
             ("exact_direct_same_step", "exact, direct solver, steps of the inexact run", style.PALETTE[3])]
     h = 0.2
+    stopped = df[df["stop"] != "converged"].set_index(["case", "direction", "oracle"]).index
     for k, (col, lab, colour) in enumerate(cols):
         ax.barh(y + (k - 1.5) * h, t[col], height=h * 0.92, color=colour, label=lab)
+        for i, key in enumerate(t.index):
+            if (*key, col) in stopped:
+                ax.annotate("time limit", (t[col].iloc[i], y[i] + (k - 1.5) * h), xytext=(3, 0),
+                            textcoords="offset points", va="center", fontsize="x-small")
     ax.set_xscale("log")
-    ax.set_yticks(y, labels)
+    ax.set_yticks(y, [label(c, d) for c, d in t.index])
     ax.invert_yaxis()
+    ax.set_ylim(len(t) - 0.5, -0.5)
     ax.set_xlabel("wall time to the stopping criterion (s)")
-    ax.legend(loc="lower right", frameon=False, fontsize="small")
+    fig.legend(*ax.get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False,
+               fontsize="small")
     fig.savefig(root / "e11_times.png")
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    df, root = run()
+    if "--figure" in sys.argv:  # redraw from results.csv
+        root = out_dir("e11_exact_vs_inexact")
+        df = pd.read_csv(root / "results.csv")
+    else:
+        df, root = run()
     t = summarize(df, root)
-    figure(t, root)
+    figure(df, t, root)

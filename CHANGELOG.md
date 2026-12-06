@@ -65,7 +65,8 @@ and the project uses [semantic versioning](https://semver.org/).
   reported per halving of ε. A wrong gradient gives order 1.
 - **`direct` oracle** (`oracle.type = "direct"`, `OracleOptions::Kind::Direct`): the exact
   gradient by the problem's direct solver at every iterate, for the comparison of the inexact
-  methods with exact gradients computed the cheap way (`experiments/e11_exact_vs_inexact.py`).
+  methods with exact gradients computed the cheap way (`experiments/e11_exact_vs_inexact.py`,
+  documented in `docs/PARAMETERS.md` and the README).
 
 ### Fixed
 
