@@ -8,7 +8,7 @@
 // The state equation A(z) u = f is linear in u; z enters the operator, so the gradient
 //     dF/dz_j = -sum_i psi_i c_i phi_j(x_i) u_i
 // is bilinear in (u, psi). SOR with the relaxation of the Jacobi spectral radius at the current
-// c (recomputed at each z). No error constants: gamma is calibrated from probe gradients.
+// c (recomputed at each z). Exact error constants at every z (certified gamma, see errorConstants).
 #pragma once
 
 #include "common.hpp"
@@ -28,6 +28,7 @@ public:
         explicit State(int P) : u(P, 0.0), psi(P, 0.0), c(P, 0.0), d(P, 0.0) {}
         Vec u, psi;  ///< M + 2 entries with the (zero) Dirichlet values
         Vec c, d;    ///< c(x_i), misfit derivative
+        Vec lo, dg, up, t, cp;  ///< scratch of the direct solve
     };
 
     explicit Reaction(Options o) : opt_(std::move(o)), M_(opt_.M), h_(1.0 / (M_ + 1)) {
@@ -76,6 +77,55 @@ public:
         std::fill(v.begin(), v.end(), 0.0);
     }
 
+    /// Constants of the gradient-error bound at z (certified gamma, thesis H.12). The linear part is
+    /// exact (exact u(z), psi(z) and the rows g_j, h_j of common.hpp by tridiagonal solves). The
+    /// second-order term: dA/dz_j = K_j = diag(c_i phi_j(x_i)) >= 0 and sum_j K_j = diag(c) <= A
+    /// (the hats are a partition of unity), so with du = A^-1 R, dpsi = A^-1 (P du + r):
+    ///     sum_j |dpsi' K_j du| <= ||dpsi||_A ||du||_A <= alpha ||R|| (||P|| alpha ||R|| + ||r||),
+    /// alpha = 1 / lambda_min(A) <= 1 / (eps 4 sin^2(pi h / 2) / h^2 + min c)   (Weyl).
+    std::optional<ErrorConstants> errorConstants(const Vec& z) const {
+        const int M = M_;
+        State s = makeState();
+        solveExact(z, s);
+        auto solve = [&](Vec& v) { exactSolve(s, v); };
+        const double d = opt_.eps / (h_ * h_);
+        const std::size_t n = designDim();
+        std::vector<Vec> G(n, Vec(M + 2, 0.0)), H(n, Vec(M + 2, 0.0));
+        for (int i = 1; i <= M; ++i)
+            for (std::size_t j = 0; j < n; ++j) {
+                const double kij = s.c[i] * phi_[i][j];
+                G[j][i] = -kij * s.u[i];    // q_j = -K_j u(z)
+                H[j][i] = -kij * s.psi[i];  // p_j = -K_j psi(z)
+            }
+        for (std::size_t j = 0; j < n; ++j) {
+            solve(G[j]);
+            const Vec pg = misfit_.project(G[j]);
+            for (int i = 1; i <= M; ++i) H[j][i] += pg[i];
+            solve(H[j]);
+        }
+        ErrorConstants c = linearErrorConstants(H, G);
+        const double cmin = *std::min_element(s.c.begin() + 1, s.c.begin() + M + 1);
+        const double sn = std::sin(0.5 * std::numbers::pi * h_);
+        const double alpha = (1.0 + 1e-10) / (4.0 * d * sn * sn + cmin);
+        c.quadratic = alpha;
+        c.stateGain = 2.0 / (misfit_.scale * misfit_.scale) * alpha;
+        Vec g;
+        gradient(z, s, g);
+        c.gradNorm = std::sqrt(dot(g, g));
+        return c;
+    }
+
+    /// State and adjoint by Thomas (A(z) is a symmetric positive definite tridiagonal matrix): exact
+    /// reference gradients.
+    bool solveExact(const Vec& z, State& s) const {
+        rates(z, s.c);
+        std::copy(f_.begin() + 1, f_.end() - 1, s.u.begin() + 1);
+        exactSolve(s, s.u);
+        misfit_.derivative(s.u, s.psi);
+        exactSolve(s, s.psi);
+        return true;
+    }
+
     Field stateField(const State& s) const { return {"u", M_ + 2, 1, x_, s.u}; }
     Measurements measurements() const {
         Measurements m;
@@ -105,6 +155,17 @@ private:
     }
     void rates(const Vec& z, Vec& c) const {
         for (int i = 1; i <= M_; ++i) c[i] = std::exp(dotPhi(z, i));
+    }
+    /// v <- A(c)^-1 v on the interior entries 1..M (Thomas), c = s.c; scratch in s
+    void exactSolve(State& s, Vec& v) const {
+        const double d = opt_.eps / (h_ * h_);
+        s.lo.assign(M_, -d);
+        s.up.assign(M_, -d);
+        s.dg.resize(M_);
+        for (int i = 0; i < M_; ++i) s.dg[i] = 2.0 * d + s.c[i + 1];
+        s.t.assign(v.begin() + 1, v.begin() + M_ + 1);
+        thomas(s.lo, s.dg, s.up, s.t, s.cp);
+        std::copy(s.t.begin(), s.t.end(), v.begin() + 1);
     }
     double residual(const Vec& c, const Vec& f, const Vec& u) const {
         const double d = opt_.eps / (h_ * h_);

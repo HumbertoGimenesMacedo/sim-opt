@@ -1,7 +1,7 @@
 // Quick start: solve your own PDE-constrained problem with SimOpt in three steps.
 //
 //   1. write the problem (rod.hpp: state, adjoint, objective, gradient, your own solver);
-//   2. check its adjoint gradient against finite differences;
+//   2. check its adjoint gradient against finite differences and by the Taylor test;
 //   3. call simopt::minimize.
 #include <print>
 
@@ -16,8 +16,11 @@ int main() {
 
     // 2. a wrong adjoint is the most common bug: check it once, at any point
     //! [check]
-    const auto check = simopt::checkGradient(problem, {0.3, 0.2, -0.1, 0.5});
+    const simopt::Vec z = {0.3, 0.2, -0.1, 0.5};
+    const auto check = simopt::checkGradient(problem, z);  // central differences of F
     std::println("adjoint vs finite differences: relative error {:.2e}", check.relativeError);
+    const auto taylor = simopt::taylorTest(problem, z);    // remainder along a direction v
+    std::println("Taylor test: order {:.3f} ({})", taylor.order, taylor.passed ? "passed" : "FAILED");
     //! [check]
 
     // 3. defaults: IBFGS with ARTEA tolerances; gamma is calibrated (this problem gives no error

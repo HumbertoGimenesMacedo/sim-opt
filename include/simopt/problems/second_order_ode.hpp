@@ -37,12 +37,13 @@ public:
 
     /// Everything a solve mutates (the problem itself is immutable and reentrant).
     struct State {
-        explicit State(int P) : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0) {}
+        explicit State(int P) : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0), lu(3 * static_cast<std::size_t>(P), 0.0) {}
         Vec u;        ///< state (with Dirichlet values)
         Vec y;        ///< interior adjoint psi_1..psi_M, y[0] = y[M+1] = 0
         Vec f;        ///< state right-hand side p(x_j)
         Vec d;        ///< adjoint right-hand side dF/du (interior)
         Vec c;        ///< SOR correction scratch
+        Vec lu;       ///< scratch of the direct solve (solveExact)
         double psiLeft = 0.0, psiRight = 0.0;  ///< adjoint at the Dirichlet rows
         /// SOR relaxation of the last (z0, z1, z2): ARTEA solves the state and the adjoint, often
         /// several times, at the same z, and omega (eq. 2.48) needs a square root
@@ -64,6 +65,9 @@ public:
     /// exact state and adjoint by Thomas (O(M), only for the constants), the 8 x M maps of the
     /// linearized error, their spectral norms, and a = ||A(z)^-1||_2 for the quadratic term.
     std::optional<ErrorConstants> errorConstants(const Vec& z) const;
+    /// State and adjoint by LU with partial pivoting of the tridiagonal A(z) and A(z)^T (exact
+    /// reference gradients); false if A(z) is singular.
+    bool solveExact(const Vec& z, State& ws) const;
     double objective(const Vec& z, const State& ws) const;
     void resetWarmStart(State& ws, Equation eq) const;
 

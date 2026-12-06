@@ -39,12 +39,12 @@ TIMES, CDOT, GAMMA = r"$\times$", r"$\cdot$", r"$\gamma$"
 # italic), every function written with its arguments, Euclidean norms with subscript 2 and
 # delimiters sized to their content. Inexact quantities carry the thesis' marks: the computed
 # objective \widetilde{F}(z_k) and the inexact gradient \overline{\nabla}\widetilde{F}(z_k); the
-# exact gradient is \nabla F(z_k).
+# exact gradient of the reduced objective \widetilde{F}(z) = F(z, u(z)) is \nabla\widetilde{F}(z_k).
 ZK, Z0, ZSTAR = r"\mathbf{z}_k", r"\mathbf{z}_0", r"\mathbf{z}^*"
 GRAD_NORM = r"$\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2$"
 OBJECTIVE = r"$\widetilde{F}(\mathbf{z}_k)$"
-H12_RATIO = (r"$\dfrac{\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\right\|_2}"
-             r"{\zeta \left\|\nabla F(\mathbf{z}_k)\right\|_2}$")
+H12_RATIO = (r"$\dfrac{\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\right\|_2}"
+             r"{\zeta \left\|\nabla\widetilde{F}(\mathbf{z}_k)\right\|_2}$")
 
 
 def encoding(key, index: int | None = None) -> dict:

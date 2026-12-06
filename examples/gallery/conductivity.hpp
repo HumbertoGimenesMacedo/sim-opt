@@ -15,7 +15,8 @@
 // z enters the operator, not the source: A(z) u = b, and the gradient
 //     dF/dz_j = -sum_e k_e phi_j(x_e) (psi_b - psi_a)(u_b - u_a) / h^2
 // is bilinear in (u, psi). The solver is conjugate gradients with a Jacobi preconditioner (A(z) is
-// symmetric positive definite). No error constants: gamma is calibrated from probe gradients.
+// symmetric positive definite). Exact error constants at every z (certified gamma, see
+// errorConstants).
 #pragma once
 
 #include "common.hpp"
@@ -36,6 +37,7 @@ public:
         Vec u, psi;          ///< nodes 0..N (entry 0: the Dirichlet value 0)
         Vec k;               ///< k_e on element e = 1..N (between nodes e-1 and e)
         Vec d, r, p, q, zz;  ///< CG work
+        Vec lo, dg, up, t, cp;  ///< scratch of the direct solve
     };
 
     explicit Conductivity(Options o) : opt_(std::move(o)), N_(opt_.N), h_(1.0 / N_) {
@@ -86,6 +88,59 @@ public:
         std::fill(v.begin(), v.end(), 0.0);
     }
 
+    /// Constants of the gradient-error bound at z (certified gamma, thesis H.12). The linear part is
+    /// exact (exact u(z), psi(z) and the rows g_j, h_j of common.hpp by tridiagonal solves). The
+    /// second-order term: A = sum_e k_e a_e a_e' / h^2 (a_e = e_e - e_{e-1}), so dA/dz_j = K_j =
+    /// sum_e k_e phi_j(x_e) a_e a_e' / h^2 >= 0 and sum_j K_j = A (partition of unity); with
+    /// du = A^-1 R, dpsi = A^-1 (P du + r):
+    ///     sum_j |dpsi' K_j du| <= ||dpsi||_A ||du||_A <= alpha ||R|| (||P|| alpha ||R|| + ||r||),
+    /// and A >= min k A_1, A_1 the same matrix with k = 1, whose smallest eigenvalue (Dirichlet at
+    /// x = 0, Neumann at x = 1) is 4 sin^2(pi / (2 (2N + 1))) / h^2: alpha <= 1 / (min k lambda_min(A_1)).
+    std::optional<ErrorConstants> errorConstants(const Vec& z) const {
+        const int N = N_;
+        const double ih2 = 1.0 / (h_ * h_);
+        State s = makeState();
+        if (!solveExact(z, s)) return std::nullopt;
+        auto solve = [&](Vec& v) { exactSolve(s, v); };
+        const std::size_t n = designDim();
+        std::vector<Vec> G(n, Vec(N + 1, 0.0)), H(n, Vec(N + 1, 0.0));
+        Vec kj(N + 1, 0.0);
+        for (std::size_t j = 0; j < n; ++j) {
+            for (int e = 1; e <= N; ++e) kj[e] = s.k[e] * phi_[e][j];
+            apply(kj, s.u, G[j]);    // K_j u(z)
+            apply(kj, s.psi, H[j]);  // K_j psi(z)
+            for (int i = 1; i <= N; ++i) {
+                G[j][i] = -G[j][i];  // q_j = -K_j u(z)
+                H[j][i] = -H[j][i];  // p_j = -K_j psi(z)
+            }
+            solve(G[j]);
+            const Vec pg = misfit_.project(G[j]);
+            for (int i = 1; i <= N; ++i) H[j][i] += pg[i];
+            solve(H[j]);
+        }
+        ErrorConstants c = linearErrorConstants(H, G);
+        const double kmin = *std::min_element(s.k.begin() + 1, s.k.end());
+        const double sn = std::sin(std::numbers::pi / (2.0 * (2 * N + 1)));
+        const double alpha = (1.0 + 1e-10) / (kmin * 4.0 * sn * sn * ih2);
+        c.quadratic = alpha;
+        c.stateGain = 2.0 / (misfit_.scale * misfit_.scale) * alpha;
+        Vec g;
+        gradient(z, s, g);
+        c.gradNorm = std::sqrt(dot(g, g));
+        return c;
+    }
+
+    /// State and adjoint by Thomas (A(z) is a symmetric positive definite tridiagonal matrix): exact
+    /// reference gradients.
+    bool solveExact(const Vec& z, State& s) const {
+        if (!coefficients(z, s.k)) return false;
+        s.u = b_;
+        exactSolve(s, s.u);
+        misfit_.derivative(s.u, s.psi);
+        exactSolve(s, s.psi);
+        return true;
+    }
+
     Field stateField(const State& s) const { return {"u", N_ + 1, 1, x_, s.u}; }
     Measurements measurements() const {
         Measurements m;
@@ -125,6 +180,24 @@ private:
         rep.status = SolveStatus::Diverged;
         rep.residual = std::numeric_limits<double>::infinity();
         return rep;
+    }
+    /// v <- A(k)^-1 v on the nodes 1..N (Thomas), k = s.k; v[0] = 0; scratch in s
+    void exactSolve(State& s, Vec& v) const {
+        const int N = N_;
+        const double ih2 = 1.0 / (h_ * h_);
+        const Vec& k = s.k;
+        s.lo.resize(N);
+        s.dg.resize(N);
+        s.up.resize(N);
+        for (int i = 1; i <= N; ++i) {
+            s.lo[i - 1] = -k[i] * ih2;
+            s.up[i - 1] = i < N ? -k[i + 1] * ih2 : 0.0;
+            s.dg[i - 1] = (k[i] + (i < N ? k[i + 1] : 0.0)) * ih2;
+        }
+        s.t.assign(v.begin() + 1, v.end());
+        thomas(s.lo, s.dg, s.up, s.t, s.cp);
+        std::copy(s.t.begin(), s.t.end(), v.begin() + 1);
+        v[0] = 0.0;
     }
     /// y = A x on nodes 1..N (x[0] = 0)
     void apply(const Vec& k, const Vec& x, Vec& y) const {

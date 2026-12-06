@@ -37,6 +37,7 @@ public:
         require(N_ >= 8 && opt_.zTrue.size() == sites_.size(), "plume: need N >= 8 and 6 entries in z_true");
         const double d = opt_.eps / (h_ * h_);
         A_ = {4.0 * d + (opt_.wx + opt_.wy) / h_, -d - opt_.wx / h_, -d, -d - opt_.wy / h_, -d};
+        lu_ = stencilLU(A_, N_);
         for (int i = 0; i < P_; ++i) x_.push_back(i * h_);
         for (const auto& [sx, sy] : sites_) {
             Vec g(static_cast<std::size_t>(N_) * N_);
@@ -76,6 +77,20 @@ public:
     void gradient(const Vec&, const State& s, Vec& g) const {
         g.resize(G_.size());
         for (std::size_t j = 0; j < G_.size(); ++j) g[j] = dot(G_[j], s.psi);
+    }
+    /// State and adjoint by banded LU of A and A^T (exact reference gradients).
+    bool solveExact(const Vec& z, State& s) const {
+        std::fill(s.u.begin(), s.u.end(), 0.0);
+        for (std::size_t j = 0; j < G_.size(); ++j)
+            for (std::size_t k = 0; k < s.u.size(); ++k) s.u[k] += z[j] * G_[j][k];
+        s.f = s.u;
+        lu_.solve(s.u.data());
+        s.du = padded(s.u, N_);
+        misfit_.derivative(s.du, s.dd);
+        s.psi = interior(s.dd, N_);
+        s.d = s.psi;
+        lu_.solveTransposed(s.psi.data());
+        return true;
     }
     void resetWarmStart(State& s, Equation eq) const {
         Vec& v = eq == Equation::State ? s.u : s.psi;
@@ -141,15 +156,7 @@ private:
     }
 
     ErrorConstants exactConstants() const {
-        const int n = N_ * N_;
-        const BandLU lu(n, N_, [&](int i, int j) {
-            if (i == j) return A_.c;
-            if (j == i - N_) return A_.w;
-            if (j == i + N_) return A_.e;
-            if (j == i - 1 && i % N_ != 0) return A_.s;
-            if (j == i + 1 && j % N_ != 0) return A_.n;
-            return 0.0;
-        });
+        const BandLU& lu = lu_;
         std::vector<Vec> W, V;
         for (const Vec& g : G_) {
             Vec w = g;
@@ -172,6 +179,7 @@ private:
     int N_, P_;
     double h_;
     Stencil5 A_;
+    BandLU lu_;
     Vec x_;
     std::vector<Vec> G_;
     Misfit misfit_;

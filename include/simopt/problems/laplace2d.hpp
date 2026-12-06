@@ -84,6 +84,9 @@ public:
     /// linear in the residuals, e = H R - G r_psi, and dR = ||H||_2, dPsi = ||G||_2 (independent
     /// of z; computed once, exactly, by a sine-transform solver).
     std::optional<ErrorConstants> errorConstants(const Vec&) const { return errorConstants_; }
+    /// State and adjoint by the exact Dirichlet solve (sine transform along x, Thomas along y;
+    /// O(M^3)), for exact reference gradients.
+    bool solveExact(const Vec& z, State& ws) const;
     void resetWarmStart(State& ws, Equation eq) const;
 
     Field stateField(const State& ws) const;
@@ -113,6 +116,7 @@ private:
     std::vector<int> I_;  ///< measured linear indices col*P + row (column = x index), sorted unique
     Vec uStar_;
     ErrorConstants errorConstants_;
+    Vec sine_;  ///< orthonormal sine matrix of the exact Dirichlet solve
 };
 
 }  // namespace simopt::problems

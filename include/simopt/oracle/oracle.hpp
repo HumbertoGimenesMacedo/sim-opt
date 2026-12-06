@@ -65,12 +65,16 @@ public:
     virtual const problems::Workspace& workspace() const = 0;
 };
 
-/// Gradient with tight tolerances in a fresh workspace (reference for checks; never inside a run).
+/// The exact gradient in a fresh workspace (reference for checks; never inside a run): by the
+/// problem's direct solver when it has one and `allowDirect` (Problem::solveExact: `direct`,
+/// residuals NaN), else by its iterative solvers with tolerance `tol` on both equations.
 struct ReferenceGradient {
     Vec grad;
     double gradNorm = kNaN, objective = kNaN, stateResidual = kNaN, adjointResidual = kNaN;
     bool ok = false;
+    bool direct = false;  ///< from Problem::solveExact
 };
-ReferenceGradient referenceGradient(const problems::Problem& p, const Vec& z, double tol = 1e-11);
+ReferenceGradient referenceGradient(const problems::Problem& p, const Vec& z, double tol = 1e-11,
+                                    bool allowDirect = true);
 
 }  // namespace simopt::oracle

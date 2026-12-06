@@ -60,7 +60,8 @@ struct GammaOptions {
 struct OracleOptions {
     enum class Kind {
         Artea,          ///< adaptive tolerances (Alg. 7): the inexact methods IGD / IBFGS
-        FixedTolerance  ///< tau_R, tau_psi fixed: the "exact" gradient of the GD baseline
+        FixedTolerance, ///< tau_R, tau_psi fixed: the "exact" gradient of the GD baseline
+        Direct          ///< exact gradient by the problem's direct solver (Problem::solveExact) at every iterate
     } kind = Kind::Artea;
     oracle::ArteaParams artea{};
     GammaOptions gamma{};

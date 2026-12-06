@@ -256,8 +256,15 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
 
 json checkGradient(const json& resolved, double tol) {
     const auto p = buildProblem(resolved.at("problem"));
-    const GradientCheck c = simopt::checkGradient(*p, resolved.at("z0").get<Vec>(), tol);
-    return {{"adjoint", c.adjoint}, {"finite_difference", c.finiteDifference}, {"relative_error", c.relativeError}};
+    const Vec z0 = resolved.at("z0").get<Vec>();
+    const GradientCheck c = simopt::checkGradient(*p, z0, tol);
+    const TaylorTest t = simopt::taylorTest(*p, z0, {}, 1e-1, 12, tol);
+    return {{"adjoint", c.adjoint},
+            {"finite_difference", c.finiteDifference},
+            {"relative_error", c.relativeError},
+            {"exact_solver", p->providesExactSolve()},
+            {"taylor", {{"direction", t.direction}, {"slope", t.slope}, {"eps", t.eps}, {"r1", t.r1}, {"r2", t.r2},
+                        {"order1", t.order1}, {"order2", t.order2}, {"order", t.order}, {"passed", t.passed}}}};
 }
 
 }  // namespace simopt::app

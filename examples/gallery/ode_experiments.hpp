@@ -19,7 +19,8 @@
 //
 // The state equation is linear in u; (a, b) enter the operator, c the right-hand side. Central
 // differences, the library's SOR for the tridiagonal Toeplitz systems (thesis, Alg. 1) for each
-// experiment, the transposed system for the adjoints. gamma is calibrated.
+// experiment, the transposed system for the adjoints. Exact error constants with perturbation
+// bounds around an anchor (certified gamma, see errorConstants).
 #pragma once
 
 #include "common.hpp"
@@ -39,6 +40,7 @@ public:
         State(int P, int E) : u(E, Vec(P, 0.0)), psi(E, Vec(P, 0.0)), d(P, 0.0), f(P, 0.0), c(P, 0.0) {}
         std::vector<Vec> u, psi;  ///< per experiment, M + 2 entries with the Dirichlet values
         Vec d, f, c;              ///< misfit derivative, source, SOR scratch
+        PivotedTridiagonal luA, luAt;  ///< factors of A(z), A(z)^T of the last solveExact
     };
 
     explicit OdeExperiments(Options o) : opt_(std::move(o)), M_(opt_.M), E_(static_cast<int>(opt_.boundary.size())) {
@@ -116,6 +118,68 @@ public:
         }
     }
 
+    /// Constants of the gradient-error bound at z (certified gamma, thesis H.12). The rows g_j, h_j of
+    /// common.hpp are stacked over the experiments (the residual is the stacked one), with
+    ///     q_a = -D1 u_e(z), q_b = -u_e(z), q_ck = P_k;   p_a = D1 psi_e(z), p_b = -psi_e(z), p_ck = 0
+    /// (dA/da = D1, the central difference, D1' = -D1; dA/db = I). The linear part is exact at every z.
+    /// The second-order term (D1 du_e, du_e) . dpsi_e summed over e is at most
+    ///     sqrt(beta1^2 + alpha^2) alpha ||R|| (||P|| alpha ||R|| + ||r||),
+    /// alpha = ||A^-1||, beta1 = ||D1 A^-1||, bounded at the anchor from the full inverse (M solves)
+    /// and, at another z, by kappa = 1 / (1 - alpha delta): dA = da D1 + db I, ||dA|| <= delta =
+    /// |da| / h + |db| (||D1|| <= 1/h), A(z)^-1 = A_c^-1 (I + dA A_c^-1)^-1.
+    std::optional<ErrorConstants> errorConstants(const Vec& z) const {
+        const int M = M_;
+        const Coeffs k = coeffs(z);
+        const PivotedTridiagonal TA(M, k.sub, k.diag, k.sup);
+        Vec Ainv(static_cast<std::size_t>(M) * M, 0.0), D1Ainv(Ainv.size(), 0.0);  // column-major
+        for (int j = 0; j < M; ++j) {
+            double* col = Ainv.data() + static_cast<std::size_t>(j) * M;
+            col[j] = 1.0;
+            TA.solve(col);
+            double* dcol = D1Ainv.data() + static_cast<std::size_t>(j) * M;
+            for (int i = 0; i < M; ++i)
+                dcol[i] = ((i + 1 < M ? col[i + 1] : 0.0) - (i > 0 ? col[i - 1] : 0.0)) / (2.0 * h_);
+        }
+        const double alpha = normBound(Ainv, M), beta1 = normBound(D1Ainv, M);
+        std::optional<ErrorConstants> c = linearConstants(z);
+        if (!c) return std::nullopt;
+        const double nP = 2.0 / (scale_ * scale_);
+        c->quadratic = std::sqrt(beta1 * beta1 + alpha * alpha) * alpha;
+        c->stateGain = nP * alpha;
+        c->near = [this, zc = z, alpha, beta1, nP](const Vec& zn) -> std::optional<ErrorConstants> {
+            const double delta = std::abs(zn[0] - zc[0]) / h_ + std::abs(zn[1] - zc[1]);
+            if (!(alpha * delta < 0.5)) return std::nullopt;
+            const double kap = 1.0 / (1.0 - alpha * delta), a = kap * alpha, b1 = kap * beta1;
+            std::optional<ErrorConstants> e = linearConstants(zn);
+            if (!e) return std::nullopt;
+            e->quadratic = std::sqrt(b1 * b1 + a * a) * a;
+            e->stateGain = nP * a;
+            return e;
+        };
+        return c;
+    }
+
+    /// States and adjoints of every experiment by LU with partial pivoting of A(z) and A(z)^T
+    /// (exact reference gradients). Throws if A(z) is singular.
+    bool solveExact(const Vec& z, State& s) const {
+        const int M = M_;
+        const Coeffs k = coeffs(z);
+        s.luA.factor(M, k.sub, k.diag, k.sup);
+        s.luAt.factor(M, k.sup, k.diag, k.sub);
+        const PivotedTridiagonal& TA = s.luA;
+        const PivotedTridiagonal& TAt = s.luAt;
+        for (int e = 0; e < E_; ++e) {
+            Vec& u = s.u[e];
+            for (int i = 1; i <= M; ++i) u[i] = source(z, x_[i]);
+            u[1] -= k.sub * u[0];
+            u[M] -= k.sup * u[M + 1];
+            TA.solve(u.data() + 1);
+            derivative(e, u, s.psi[e]);
+            TAt.solve(s.psi[e].data() + 1);
+        }
+        return true;
+    }
+
     /// One column per experiment (field_layout "curves").
     Field stateField(const State& s) const {
         Vec v;
@@ -168,6 +232,57 @@ private:
         std::fill(out.begin(), out.end(), 0.0);
         for (std::size_t k = 0; k < sensors_.size(); ++k)
             out[sensors_[k]] = 2.0 * (u[sensors_[k]] - data_[e][k]) / (scale_ * scale_);
+    }
+    /// D_R, D_psi and ||grad F|| at z from the exact u_e(z), psi_e(z) (pivoted tridiagonal LU).
+    std::optional<ErrorConstants> linearConstants(const Vec& z) const {
+        const int M = M_;
+        const Coeffs k = coeffs(z);
+        State s = makeState();
+        solveExact(z, s);
+        const PivotedTridiagonal& TA = s.luA;
+        const PivotedTridiagonal& TAt = s.luAt;
+        const double nP = 2.0 / (scale_ * scale_);
+        auto sensorsTimes = [&](const double* g, double* out) {  // out += P g on one block
+            for (int sn : sensors_) out[sn - 1] += nP * g[sn - 1];
+        };
+        const std::size_t L = static_cast<std::size_t>(M) * E_;
+        std::vector<Vec> G(5, Vec(L, 0.0)), H(5, Vec(L, 0.0));
+        for (int e = 0; e < E_; ++e) {
+            const Vec& u = s.u[e];
+            const Vec& p = s.psi[e];  // zero Dirichlet values
+            const std::size_t o = static_cast<std::size_t>(e) * M;
+            for (int i = 1; i <= M; ++i) {
+                G[0][o + i - 1] = -(u[i + 1] - u[i - 1]) / (2.0 * h_);
+                G[1][o + i - 1] = -u[i];
+                H[0][o + i - 1] = (p[i + 1] - p[i - 1]) / (2.0 * h_);
+                H[1][o + i - 1] = -p[i];
+            }
+            for (int r = 0; r < 2; ++r) {
+                TA.solve(G[r].data() + o);
+                sensorsTimes(G[r].data() + o, H[r].data() + o);
+                TAt.solve(H[r].data() + o);
+            }
+        }
+        for (int kk = 0; kk < 3; ++kk) {  // the source rows are the same in every experiment
+            Vec g(M), hh(M, 0.0);
+            for (int i = 1; i <= M; ++i) {
+                const double t = 2.0 * x_[i] - 1.0;
+                g[i - 1] = kk == 0 ? 1.0 : (kk == 1 ? t : 0.5 * (3.0 * t * t - 1.0));
+            }
+            TA.solve(g.data());
+            sensorsTimes(g.data(), hh.data());
+            TAt.solve(hh.data());
+            for (int e = 0; e < E_; ++e) {
+                std::copy(g.begin(), g.end(), G[2 + kk].begin() + static_cast<std::ptrdiff_t>(e) * M);
+                std::copy(hh.begin(), hh.end(), H[2 + kk].begin() + static_cast<std::ptrdiff_t>(e) * M);
+            }
+        }
+        ErrorConstants c = linearErrorConstants(H, G);
+        Vec g;
+        gradient(z, s, g);
+        c.gradNorm = std::sqrt(dot(g, g));
+        if (!std::isfinite(c.state) || !std::isfinite(c.adjoint)) return std::nullopt;
+        return c;
     }
     /// Runs one solve per experiment with tolerance tol / sqrt(E), so that the residual of the whole
     /// state, sqrt(sum_e ||R_e||^2), is below tol; reports the sums.

@@ -135,7 +135,7 @@ suggestion.
 ```bash
 simopt run cfg.json --set problem.M=48 --out runs/m48   # override any value
 simopt resolve cfg.json                                 # fully resolved configuration
-simopt check-gradient cfg.json                          # adjoint vs finite differences
+simopt check-gradient cfg.json                          # adjoint vs finite differences and Taylor test
 simopt defaults thesis ode ibfgs                        # preset defaults
 ```
 
@@ -179,9 +179,13 @@ The example below is complete and runs as it is ([`examples/rod.hpp`](examples/r
 temperature samples:
 
 ```math
--u''(x) = \sum_{j=1}^{4} z_j \sin(j\pi x)\ \text{ in } (0,1),\quad u(0) = u(1) = 0,\qquad
-F(\mathbf{z}) = \sum_{i} \bigl(u(x_i) - d_i\bigr)^2 .
+-\frac{\partial^2 u}{\partial x^2}(x; \mathbf{z}) = \sum_{j=1}^{4} z_j \sin(j\pi x)\ \text{ in } (0,1),\quad u(0; \mathbf{z}) = u(1; \mathbf{z}) = 0,\qquad
+\widetilde{F}(\mathbf{z}) = \sum_{i=1}^{12} \bigl(u(x_i; \mathbf{z}) - d_i\bigr)^2 .
 ```
+
+Discretized by central differences on $`M`$ interior nodes, the state $`\mathbf{u}(\mathbf{z}) \in \mathbb{R}^M`$
+solves $`\mathbf{A}\,\mathbf{u}(\mathbf{z}) = \mathbf{b}(\mathbf{z})`$ with $`\mathbf{A} = h^{-2}\,\mathrm{tridiag}(-1, 2, -1)`$,
+and the adjoint $`\boldsymbol{\psi}(\mathbf{z})`$ solves $`\mathbf{A}^{\top} \boldsymbol{\psi}(\mathbf{z}) = \nabla_{\mathbf{y}} F\bigl(\mathbf{z}, \mathbf{u}(\mathbf{z})\bigr)`$.
 
 ### 1 · Write your problem
 
@@ -229,12 +233,21 @@ public:
 
 ### 2 · Check the adjoint
 
-A wrong adjoint is the most common bug. Check it once, at any point:
+A wrong adjoint is the most common bug. Check it once, at any point, two ways:
 
 ```cpp
-const auto check = simopt::checkGradient(problem, {0.3, 0.2, -0.1, 0.5});
+const simopt::Vec z = {0.3, 0.2, -0.1, 0.5};
+const auto check = simopt::checkGradient(problem, z);   // central differences of F
 std::println("adjoint vs finite differences: relative error {:.2e}", check.relativeError);
+const auto taylor = simopt::taylorTest(problem, z);     // remainder along a direction v
+std::println("Taylor test: order {:.3f} ({})", taylor.order, taylor.passed ? "passed" : "FAILED");
 ```
+
+The Taylor test halves $`\varepsilon`$ and watches the remainder
+$`\bigl|\widetilde{F}(\mathbf{z} + \varepsilon\mathbf{v}) - \widetilde{F}(\mathbf{z}) - \varepsilon\,\nabla\widetilde{F}(\mathbf{z})^{\top}\mathbf{v}\bigr|`$:
+it decreases as $`\varepsilon^2`$ (order 2) if and only if the adjoint gradient is the derivative of $`\widetilde{F}`$;
+a wrong gradient gives order 1. Both checks use exact solves when the problem has a direct solver
+(`bool solveExact(const Vec& z, State& s) const`).
 
 ### 3 · Minimize
 
@@ -279,7 +292,8 @@ Every choice of the thesis is an option, and the optional members of your proble
 |---|---|
 | steepest descent with ARTEA (IGD), or exact gradients (GD) | `simopt::Options::igd()`, `simopt::Options::gd()` |
 | H.12 certified at every iteration | add `std::optional<simopt::ErrorConstants> errorConstants(const Vec& z) const` |
-| the exact step of H.13 for a quadratic F | add `bool constantHessian() const { return true; }` |
+| the exact step of H.13 for a quadratic $`\widetilde{F}`$ | add `bool constantHessian() const { return true; }` |
+| exact reference gradients (checks, H.12 measurements, the `direct` oracle) | add `bool solveExact(const Vec& z, State& s) const` (a direct solver) |
 | a constant or diminishing step | `opt.step.kind = simopt::StepOptions::Kind::Constant;` and `opt.step.t` |
 | fixed, scheduled or your own tolerance control | `opt.oracle.gamma.kind = simopt::GammaOptions::Kind::Fixed` (or `Scheduled`, `Custom`) |
 | your own direction (kept safe by the H.8 safeguard) | `opt.direction.kind = simopt::DirectionOptions::Kind::Custom` and `opt.direction.custom` |
@@ -304,7 +318,7 @@ the sensors, so the objective is well conditioned and its minimizer unique.
 **Beam** · damage detection<br>
 <a href="docs/media/gallery/beam.mp4"><img src="docs/media/gallery/beam.gif" alt="IBFGS recovering the flexibility of a damaged beam" width="100%"></a>
 <sub>Flexibility 1/EI of 6 segments of an Euler–Bernoulli beam from 15 deflections.</sub><br>
-`SOR` `certified γ` `quadratic F` `error 3·10⁻⁷`
+`SOR` `certified γ` `quadratic F̃` `error 3·10⁻⁷`
 
 </td>
 <td width="50%" valign="top">
@@ -322,7 +336,7 @@ the sensors, so the objective is well conditioned and its minimizer unique.
 **Plume** · pollution sources in a wind field<br>
 <a href="docs/media/gallery/plume.mp4"><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the pollution sources of a plume" width="100%"></a>
 <sub>Emission rates of 6 candidate sources, advection–diffusion with upwind differences.</sub><br>
-`GMRES` `certified γ` `quadratic F` `error 1·10⁻⁹`
+`GMRES` `certified γ` `quadratic F̃` `error 1·10⁻⁹`
 
 </td>
 <td valign="top">
@@ -330,7 +344,7 @@ the sensors, so the objective is well conditioned and its minimizer unique.
 **Conductivity** · k(x) of a bar<br>
 <a href="docs/media/gallery/conductivity.mp4"><img src="docs/media/gallery/conductivity.gif" alt="IBFGS recovering the conductivity of a bar" width="100%"></a>
 <sub>log k on 5 hats from 20 temperatures, with a heat flux at one end.</sub><br>
-`PCG` `calibrated γ` `error 2·10⁻⁷`
+`PCG` `certified γ` `error 2·10⁻⁷`
 
 </td>
 </tr>
@@ -340,15 +354,15 @@ the sensors, so the objective is well conditioned and its minimizer unique.
 **Reaction** · reaction rate of a medium<br>
 <a href="docs/media/gallery/reaction.mp4"><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"></a>
 <sub>log c(x) on 7 hats of a reaction–diffusion equation from 20 concentrations.</sub><br>
-`SOR` `calibrated γ` `error 7·10⁻⁸`
+`SOR` `certified γ` `error 7·10⁻⁸`
 
 </td>
 <td valign="top">
 
 **The thesis ODE, identifiable** · three experiments<br>
 <a href="docs/media/gallery/ode_experiments.mp4"><img src="docs/media/gallery/ode_experiments.gif" alt="IBFGS recovering the operator and the source of the thesis ODE" width="100%"></a>
-<sub>u'' + a u' + b u = f with a Legendre source. From one solution it is not identifiable (cond 3.5·10¹¹); with three experiments, cond 4·10².</sub><br>
-`SOR` `calibrated γ` `error 6·10⁻⁷`
+<sub>u″ + a u′ + b u = c₀P₀ + c₁P₁ + c₂P₂ (shifted Legendre polynomials). From one solution it is not identifiable (cond 3.5·10¹¹); with three experiments, cond 4·10².</sub><br>
+`SOR` `certified γ` `error 6·10⁻⁷`
 
 </td>
 </tr>
@@ -410,36 +424,62 @@ flowchart TB
     C -- "γ₁, γ₂" --> B
     B -- "tolerance τ_R" --> D
     B -- "tolerance τ_ψ" --> E
-    D -- "state u, residual R" --> B
-    E -- "adjoint ψ, residual r_ψ" --> B
+    D -- "state 𝐮̃ₖ, residual 𝐑ₖ" --> B
+    E -- "adjoint 𝛙̃ₖ, residual 𝐫_ψ,ₖ" --> B
     B -- "gradient with H.12 certified" --> A
 ```
 
-**1. The oracle.** At iterate $`\mathbf{z}_k`$, ARTEA (Alg. 7) solves the state equation to a
-residual $`R_k`$ and the adjoint equation to a residual $`r_{\psi,k}`$, tightening the tolerances
-only until
+**The problem.** The state equation $`\mathbf{R}(\mathbf{z}, \mathbf{y}) = \mathbf{0}`$ is linear in the
+state variable $`\mathbf{y}`$; its solution is the state $`\mathbf{u}(\mathbf{z})`$, and the reduced objective is
+$`\widetilde{F}(\mathbf{z}) = F\bigl(\mathbf{z}, \mathbf{u}(\mathbf{z})\bigr)`$. With the adjoint $`\boldsymbol{\psi}(\mathbf{z})`$,
 
 ```math
-\left\|R_k\right\|_2 \le \gamma_{1,k} \left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2,
+\left(\left.\frac{\partial \mathbf{R}}{\partial \mathbf{y}}\right\vert_{(\mathbf{z},\,\mathbf{u}(\mathbf{z}))}\right)^{\!\top} \boldsymbol{\psi}(\mathbf{z})
+= \nabla_{\mathbf{y}} F\bigl(\mathbf{z}, \mathbf{u}(\mathbf{z})\bigr),
 \qquad
-\left\|r_{\psi,k}\right\|_2 \le \gamma_{2,k} \left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2 .
+\nabla\widetilde{F}(\mathbf{z}) = \nabla_{\mathbf{z}} F\bigl(\mathbf{z}, \mathbf{u}(\mathbf{z})\bigr)
+- \left(\left.\frac{\partial \mathbf{R}}{\partial \mathbf{z}}\right\vert_{(\mathbf{z},\,\mathbf{u}(\mathbf{z}))}\right)^{\!\top} \boldsymbol{\psi}(\mathbf{z}) .
+```
+
+**1. The oracle.** At iterate $`\mathbf{z}_k`$, ARTEA (Alg. 7) computes approximations $`\widetilde{\mathbf{u}}_k`$
+and $`\widetilde{\boldsymbol{\psi}}_k`$ with the residuals
+
+```math
+\mathbf{R}_k = \mathbf{R}\bigl(\mathbf{z}_k, \widetilde{\mathbf{u}}_k\bigr),
+\qquad
+\mathbf{r}_{\boldsymbol{\psi},k} = \left(\left.\frac{\partial \mathbf{R}}{\partial \mathbf{y}}\right\vert_{(\mathbf{z}_k,\,\widetilde{\mathbf{u}}_k)}\right)^{\!\top} \widetilde{\boldsymbol{\psi}}_k
+- \nabla_{\mathbf{y}} F\bigl(\mathbf{z}_k, \widetilde{\mathbf{u}}_k\bigr),
+```
+
+forms the inexact gradient $`\overline{\nabla}\widetilde{F}(\mathbf{z}_k)`$ by the formula of $`\nabla\widetilde{F}`$ with
+$`(\widetilde{\mathbf{u}}_k, \widetilde{\boldsymbol{\psi}}_k)`$ in place of $`\bigl(\mathbf{u}(\mathbf{z}_k), \boldsymbol{\psi}(\mathbf{z}_k)\bigr)`$, and
+tightens the solver tolerances only until
+
+```math
+\left\|\mathbf{R}_k\right\|_2 \le \gamma_{1,k} \left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2,
+\qquad
+\left\|\mathbf{r}_{\boldsymbol{\psi},k}\right\|_2 \le \gamma_{2,k} \left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k)\right\|_2 .
 ```
 
 **2. The certificate.** The problems provide constants $`D_R`$ and $`D_\psi`$ with
 
 ```math
-\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\right\|_2 \le D_R \left\|R_k\right\|_2 + D_\psi \left\|r_{\psi,k}\right\|_2
+\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\right\|_2 \le D_R \left\|\mathbf{R}_k\right\|_2 + D_\psi \left\|\mathbf{r}_{\boldsymbol{\psi},k}\right\|_2
 ```
 
-for any residuals (exact for Laplace, rigorous perturbation bounds between anchors for the ODE).
-The certified controller then sets
+for any residuals: exact for the problems whose design enters only the right-hand side (Laplace,
+beam, heat source, plume), rigorous perturbation bounds between anchors for the thesis ODE. When
+the design enters the operator (the ODE, conductivity, reaction), the gradient is bilinear in
+$`(\widetilde{\mathbf{u}}_k, \widetilde{\boldsymbol{\psi}}_k)`$ and the bound has a second-order term
+$`q\,\left\|\mathbf{R}_k\right\|_2 \bigl(s\,\left\|\mathbf{R}_k\right\|_2 + \left\|\mathbf{r}_{\boldsymbol{\psi},k}\right\|_2\bigr)`$, which the
+controller absorbs by scaling $`\gamma_{1,k}, \gamma_{2,k}`$ below. The certified controller then sets
 
 ```math
 \gamma_{1,k} = \frac{\hat\zeta\, w}{D_R}, \qquad \gamma_{2,k} = \frac{\hat\zeta\,(1 - w)}{D_\psi},
 \qquad \hat\zeta = \frac{\zeta}{1 + \zeta},
 ```
 
-which gives H.12, $`\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\right\|_2 \le \zeta \left\|\nabla F(\mathbf{z}_k)\right\|_2`$,
+which gives H.12, $`\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\right\|_2 \le \zeta \left\|\nabla\widetilde{F}(\mathbf{z}_k)\right\|_2`$,
 at every certified iteration. The split $`w`$ only minimizes the solver work.
 
 **3. The descent.** IGDM-D (Ch. 6) accepts any direction that satisfies the angle and length
@@ -517,6 +557,37 @@ cost.
 
 </details>
 
+### Exact gradients by a direct solver
+
+The thesis compares the inexact methods with exact gradients obtained from the same iterative
+solvers at a fixed tight tolerance, the situation of a problem too large to factorize. When the
+state matrix *can* be factorized, the exact gradient
+$`\nabla\widetilde{F}(\mathbf{z}_k)`$ costs one direct state solve and one direct adjoint solve per
+iterate. [E11](experiments/e11_exact_vs_inexact.py) runs the same direction and stopping rule with
+three oracles: ARTEA with certified γ, the thesis's fixed-tolerance exact gradient, and the
+problem's direct solver (`oracle.type = "direct"`). Because the theory step depends on ζ, each exact
+oracle also runs with the inexact run's steps.
+
+<p align="center">
+<img src="docs/figures/e11_times.png" alt="Wall time to convergence: inexact, exact by iterative solvers, exact by a direct solver" width="88%">
+</p>
+
+- **Against the thesis baseline**, the inexact method wins in all 14 cases, by 2.2× to 121×. One
+  run of that baseline (heat source) hits the 600 s limit.
+- **Against a direct solver**, the exact gradient is faster in 12 of 14 cases:
+  - 3–35× on the gallery;
+  - 2.6–3.4× on Laplace;
+  - 1.2–2.6× on the thesis ODE with GD.
+- **The inexact method stays ahead only on the thesis ODE with BFGS**, by 1.9× (M = 32) and 1.2×
+  (M = 64). On this badly conditioned objective a direct solve per iterate costs about as much as
+  a warm-started inexact one. With an exact gradient, BFGS also takes 1.6–5.2× more iterations.
+
+These problems have at most 4·10³ unknowns. They are 1-D tridiagonal systems, banded 2-D systems
+whose factors are kept when the matrix does not depend on z, and the fast sine transform for
+Laplace. At that size a direct iterate takes from microseconds (1-D) to a millisecond (2-D), so the inexact method pays off where
+factorizing is out of reach: large 3-D or matrix-free operators. Details are in
+[PARAMETERS.md](docs/PARAMETERS.md#e11--exact-gradients-by-a-direct-solver).
+
 <details>
 <summary><b>Parameter studies</b>: how the <code>recommended</code> values were chosen</summary>
 
@@ -553,7 +624,7 @@ events and never do I/O.
 | `core` | vectors, solver control and reports, TSC clock |
 | `linalg` | prefactored Toeplitz Thomas (single, batched, accumulate), SOR in correction form, matrix-free restarted GMRES with CGS2 |
 | `problems` | `SecondOrderOde`, `Laplace2D`: state, adjoint, reduced gradient, error constants |
-| `oracle` | `ArteaOracle` with fixed, scheduled, calibrated and certified γ; `FixedToleranceOracle` for GD |
+| `oracle` | `ArteaOracle` with fixed, scheduled, calibrated and certified γ; `FixedToleranceOracle` (GD of the thesis); `DirectOracle` (exact gradient by the problem's direct solver) |
 | `optim` | `Igdmd` with constant, diminishing or H.13 steps; steepest descent, BFGS, the H.8 safeguard |
 | `app` | JSON presets with validation, the `simopt` command line, versioned run directories |
 | `python/simopt_analysis` | readers, LaTeX figures, animations, sweeps |

@@ -78,12 +78,16 @@ namespace {
 /// x = L^{-1} f for the unscaled 5-point Laplacian L (diagonal -4, neighbours 1) on the M x M
 /// interior with homogeneous Dirichlet data; index c*M + r. Exact: sine transform along c
 /// (L = T (+) T, T = tridiag(1, -2, 1), eigenvectors sin(j k pi/(M+1))), then one tridiagonal
-/// solve per mode along r. O(M^3); used only to compute the error constants.
-void dirichletSolve(int M, const Vec& f, Vec& x) {
+/// solve per mode along r. O(M^3); used only for the error constants and the exact reference
+/// gradients. S: the orthonormal sine matrix (sineMatrix).
+Vec sineMatrix(int M) {
     const double s = std::sqrt(2.0 / (M + 1));
-    std::vector<double> S(static_cast<std::size_t>(M) * M);
+    Vec S(static_cast<std::size_t>(M) * M);
     for (int j = 0; j < M; ++j)
         for (int k = 0; k < M; ++k) S[j * M + k] = s * std::sin((j + 1.0) * (k + 1.0) * M_PI / (M + 1));
+    return S;
+}
+void dirichletSolve(int M, const Vec& S, const Vec& f, Vec& x) {
     Vec fh(f.size(), 0.0);
     for (int k = 0; k < M; ++k)
         for (int c = 0; c < M; ++c) {
@@ -122,6 +126,7 @@ void Laplace2D::buildErrorConstants() {
     // symmetric the rows of G and H are g_d = L^{-1} E' w_d, h_d = h^2 L^{-1} (2 S'S g_d).
     // ||r_int|| <= ||r_psi|| (GMRES reports the residual over all rows).
     const int M = M_;
+    sine_ = sineMatrix(M);
     const std::size_t nd = designDim(), ni = static_cast<std::size_t>(M) * M;
     std::vector<double> mask(ni, 0.0);
     for (const int id : I_) {
@@ -132,9 +137,9 @@ void Laplace2D::buildErrorConstants() {
     for (std::size_t d = 0; d < nd; ++d) {
         Vec rhs(ni, 0.0);
         for (int r = 0; r < M; ++r) rhs[(M - 1) * M + r] = std::pow((r + 1) * h_, double(d));
-        dirichletSolve(M, rhs, G[d]);
+        dirichletSolve(M, sine_, rhs, G[d]);
         for (std::size_t i = 0; i < ni; ++i) rhs[i] = mask[i] * G[d][i];
-        dirichletSolve(M, rhs, H[d]);
+        dirichletSolve(M, sine_, rhs, H[d]);
         for (double& v : H[d]) v *= h_ * h_;
     }
     errorConstants_.state = largestSingularValue(H);
@@ -171,6 +176,41 @@ void Laplace2D::buildSamples() {
 }
 
 Laplace2D::State Laplace2D::makeState() const { return State(M_, P_); }
+
+bool Laplace2D::solveExact(const Vec& z, State& ws) const {
+    // state: zero Dirichlet data except u = f(y; z) on x = 1; interior L u_int = -(x = 1 neighbours)
+    const int M = M_, P = P_;
+    const std::size_t ni = static_cast<std::size_t>(M) * M;
+    std::fill(ws.U.begin(), ws.U.end(), 0.0);
+    for (int r = 0; r < P; ++r) ws.U[(P - 1) * P + r] = poly(z, r * h_);
+    Vec rhs(ni, 0.0), x;
+    for (int r = 1; r <= M; ++r) rhs[(M - 1) * M + (r - 1)] = -ws.U[(P - 1) * P + r];
+    dirichletSolve(M, sine_, rhs, x);
+    for (int c = 1; c <= M; ++c)
+        for (int r = 1; r <= M; ++r) ws.U[c * P + r] = x[(c - 1) * M + (r - 1)];
+    // adjoint (as solveAdjoint): interior rows L psi_int = b_int, boundary rows psi_0 = b_0 - psi_1,
+    // psi_{M+1} = b_{M+1} - psi_M
+    std::fill(ws.b.begin(), ws.b.end(), 0.0);
+    std::fill(ws.dEdge.begin(), ws.dEdge.end(), 0.0);
+    for (std::size_t i = 0; i < I_.size(); ++i) {
+        const int id = I_[i];
+        const double v = 2.0 * (ws.U[id] - uStar_[i]);
+        const int col = id / P, row = id % P;
+        if (col >= 1 && col <= M) ws.b[(col - 1) * P + row] = v;
+        else if (col == P - 1) ws.dEdge[row] = v;
+    }
+    for (int c = 0; c < M; ++c)
+        for (int r = 1; r <= M; ++r) rhs[c * M + (r - 1)] = ws.b[c * P + r];
+    dirichletSolve(M, sine_, rhs, x);
+    for (int c = 0; c < M; ++c) {
+        double* pc = ws.psi.data() + c * P;
+        for (int r = 1; r <= M; ++r) pc[r] = x[c * M + (r - 1)];
+        pc[0] = ws.b[c * P] - pc[1];
+        pc[P - 1] = ws.b[c * P + P - 1] - pc[M];
+    }
+    ws.hasState = ws.hasAdjoint = true;
+    return true;
+}
 
 SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, State& ws) const {
     Stopwatch sw;

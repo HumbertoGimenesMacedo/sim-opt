@@ -173,6 +173,8 @@ Options optionsFromJson(const json& c) {
         opt.oracle.kind = OracleOptions::Kind::FixedTolerance;
         opt.oracle.tauR = get<double>(oc, "tau_R");
         opt.oracle.tauPsi = get<double>(oc, "tau_psi");
+    } else if (otype == "direct") {
+        opt.oracle.kind = OracleOptions::Kind::Direct;
     } else if (otype == "artea") {
         opt.oracle.kind = OracleOptions::Kind::Artea;
         oracle::ArteaParams& prm = opt.oracle.artea;
@@ -188,7 +190,7 @@ Options optionsFromJson(const json& c) {
         prm.maxAdjointTries = get<int>(oc, "max_adjoint_tries");
         opt.oracle.gamma = parseGamma(oc.at("gamma"));
     } else {
-        throw ConfigError("unknown oracle type '" + otype + "' (artea | fixed_tolerance)");
+        throw ConfigError("unknown oracle type '" + otype + "' (artea | fixed_tolerance | direct)");
     }
 
     // ---- direction ----

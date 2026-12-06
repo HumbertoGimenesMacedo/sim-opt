@@ -4,9 +4,9 @@
 //   Beam          damage in an Euler-Bernoulli beam     certified gamma, SOR
 //   HeatSource    a Gaussian heat source in a plate     certified gamma, SOR (2-D)
 //   Plume         pollution sources in a wind field     certified gamma, GMRES + Gauss-Seidel
-//   Conductivity  k(x) of a bar from temperatures       calibrated gamma, PCG
-//   Reaction      reaction rate c(x) of a medium        calibrated gamma, SOR
-//   OdeExperiments the ODE of the thesis, identifiable  calibrated gamma, SOR (thesis Alg. 1)
+//   Conductivity  k(x) of a bar from temperatures       certified gamma, PCG
+//   Reaction      reaction rate c(x) of a medium        certified gamma, SOR
+//   OdeExperiments the ODE of the thesis, identifiable  certified gamma, SOR (thesis Alg. 1)
 //
 // All state equations are linear in the state u (the setting of the thesis); the design enters
 // the right-hand side (Beam, HeatSource, Plume) or the operator (Conductivity, Reaction), or both
