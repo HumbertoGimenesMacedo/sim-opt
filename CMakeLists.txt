@@ -79,9 +79,19 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_link_options(simopt_options INTERFACE -fsanitize=address,undefined)
   endif()
   # LTO objects in an installed static library also carry ordinary code, so that projects
-  # built without LTO (or with another compiler version) can link it
+  # built without LTO (or with another compiler version) can link it. Clang supports fat LTO
+  # objects from version 17 (ELF); where it does not, the library itself is built without LTO
+  # (see simopt_core), since its bitcode-only objects cannot be read by a plain linker.
   if(CMAKE_INTERPROCEDURAL_OPTIMIZATION AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(simopt_options INTERFACE -ffat-lto-objects)
+  elseif(CMAKE_INTERPROCEDURAL_OPTIMIZATION AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("-flto=thin -ffat-lto-objects" SIMOPT_FAT_LTO)
+    if(SIMOPT_FAT_LTO)
+      target_compile_options(simopt_options INTERFACE -ffat-lto-objects)
+    else()
+      set(SIMOPT_CORE_NO_LTO ON)
+    endif()
   endif()
 elseif(MSVC)
   target_compile_options(simopt_options INTERFACE /W4 /permissive- /fp:precise)
@@ -125,6 +135,9 @@ add_library(simopt_core
   src/api/minimize.cpp)
 add_library(SimOpt::core ALIAS simopt_core)
 set_target_properties(simopt_core PROPERTIES EXPORT_NAME core OUTPUT_NAME simopt)
+if(SIMOPT_CORE_NO_LTO)
+  set_target_properties(simopt_core PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+endif()
 target_compile_features(simopt_core PUBLIC cxx_std_23)
 target_include_directories(simopt_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
