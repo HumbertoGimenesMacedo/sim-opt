@@ -49,6 +49,28 @@ def h12_runs(exe):
     return groups
 
 
+GALLERY = {"beam": "beam", "heat_source": "heat source", "plume": "plume",
+           "conductivity": "conductivity", "reaction": "reaction", "ode_experiments": "ODE, 3 experiments"}
+
+
+def h12_gallery_runs(exe):
+    """The gallery problems, IBFGS as in configs/gallery: calibrated vs certified gamma at the
+    same zeta, H.12 checked at every iteration against the exact gradient of the direct solver."""
+    import json
+    groups = []
+    for prob, title in GALLERY.items():
+        cfg = json.loads((ROOT / "configs" / "gallery" / f"{prob}.json").read_text())
+        cfg["output"] = {"fields": False, "every": "auto", "check_h12_every": 1}
+        d = RUNS / "gallery" / "h12_gallery" / prob
+        cert = sweep.run_one(exe, cfg, {}, d, tag="certified")
+        safety = load_run(cert["path"]).config["oracle"]["gamma"]["zeta_safety"]
+        oracle = dict(cfg.get("oracle", {}), gamma={"type": "calibrated", "zeta_safety": safety})
+        cal = sweep.run_one(exe, dict(cfg, oracle=oracle), {}, d, tag="calibrated")
+        groups.append((title, [("calibrated " + style.GAMMA, load_run(cal["path"])),
+                               ("certified " + style.GAMMA, load_run(cert["path"]))]))
+    return groups
+
+
 def videos(exe):
     """Snapshot runs (output.snapshots = 40 per decade of k) and their animations, MP4 + GIF."""
     from simopt_analysis.animate import animate
@@ -93,6 +115,7 @@ def main():
 
     # H.12 at every iteration: certified vs calibrated gamma
     save(F.h12_ratio(h12_runs(exe), aspect=0.3), "h12")
+    save(F.h12_ratio(h12_gallery_runs(exe), aspect=0.3, ncols=3), "h12_gallery")
 
     # parameter study E09d: zeta for certified gamma
     e09d = RUNS / "experiments" / "e09d_certified_grid" / "results_laplace_ode.csv"
