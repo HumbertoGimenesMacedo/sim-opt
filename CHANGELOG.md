@@ -40,6 +40,9 @@ and the project uses [semantic versioning](https://semver.org/).
   depends on it linearly when the physics allows (a quadratic objective with a unique minimizer)
   and is kept small and identifiable (a well-conditioned objective). The command line knows them as problem types (`simopt problems`,
   `configs/gallery/*.json`), through a registry open to other types (`app::registerProblem`).
+- A new front page: a title banner and a step-by-step guide to a problem of your own, both in light
+  and dark versions (`experiments/readme_media.py`), one featured animation and the gallery as
+  cards, also on the documentation site.
 - Animations take the problem's title from the run record and show z_k against the true
   parameters when the problem reports them.
 

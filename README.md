@@ -1,44 +1,42 @@
-<div align="center">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/banner_dark.png">
+    <img src="docs/media/banner_light.png" alt="SimOpt: optimization constrained by differential equations, with gradients that are never exact, and provably good enough" width="100%">
+  </picture>
+</p>
 
-# SimOpt
+<p align="center">
+<a href="https://github.com/HumbertoGimenesMacedo/sim-opt/actions/workflows/ci.yml"><img src="https://github.com/HumbertoGimenesMacedo/sim-opt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest"><img src="https://img.shields.io/github/v/release/HumbertoGimenesMacedo/sim-opt?color=E69F00" alt="Release"></a>
+<a href="https://humbertogimenesmacedo.github.io/sim-opt/"><img src="https://img.shields.io/badge/docs-API%20reference-56B4E9.svg" alt="API docs"></a>
+<a href="https://doi.org/10.1007/s40314-026-03794-2"><img src="https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg" alt="Article"></a>
+<a href="CMakeLists.txt"><img src="https://img.shields.io/badge/C%2B%2B-23-009E73.svg" alt="C++23"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0072B2.svg" alt="License: MIT"></a>
+</p>
 
-**Inexact first-order methods with general directions for PDE/ODE-constrained optimization**
+<p align="center">
+<a href="#quick-start"><b>Quick start</b></a> ·
+<a href="#use-simopt-on-your-own-problem"><b>Your own problem</b></a> ·
+<a href="#gallery"><b>Gallery</b></a> ·
+<a href="#how-it-works"><b>How it works</b></a> ·
+<a href="#results"><b>Results</b></a> ·
+<a href="https://humbertogimenesmacedo.github.io/sim-opt/"><b>API docs</b></a> ·
+<a href="#citing-simopt"><b>Citing</b></a>
+</p>
 
-Reference implementation of the ARTEA gradient oracle and the IGDM-D descent framework
+<p align="center">
+  <a href="docs/media/gallery/plume.mp4"><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the emission rates of six pollution sources in a wind field: the computed concentration settles onto the measurements" width="100%"></a>
+  <br>
+  <sub><b>Finding the sources of a pollution plume.</b> Six emission rates of an advection–diffusion model,
+  recovered from 64 concentration samples to 10⁻⁹. The concentration (surface) settles onto the
+  measurements (orange) while SimOpt decides, at every iteration, how accurately GMRES must solve the
+  state and adjoint equations. <a href="docs/media/gallery/plume.mp4">1080p video</a> · <a href="#gallery">the other problems in the gallery</a></sub>
+</p>
 
-[![CI](https://github.com/HumbertoGimenesMacedo/sim-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/HumbertoGimenesMacedo/sim-opt/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/HumbertoGimenesMacedo/sim-opt?color=E69F00)](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest)
-[![API docs](https://img.shields.io/badge/docs-API%20reference-56B4E9.svg)](https://humbertogimenesmacedo.github.io/sim-opt/)
-[![Article](https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg)](https://doi.org/10.1007/s40314-026-03794-2)
-[![C++23](https://img.shields.io/badge/C%2B%2B-23-009E73.svg)](CMakeLists.txt)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
-
-[Quick start](#quick-start) ·
-[Your own problem](#your-own-problem) ·
-[The problems](#the-problems) ·
-[How it works](#how-it-works) ·
-[Results](#results) ·
-[Documentation](#documentation) ·
-[Citing](#citing-simopt)
-
-<table>
-<tr>
-<td align="center" width="50%">
-<img src="docs/media/ode_ibfgs.gif" alt="IBFGS fitting the solution of a boundary-value problem to 12 measurements" width="100%"><br>
-<sub><b>ODE</b>: identifying the 8 coefficients and boundary values of a 1-D boundary-value problem from 12 measurements (<a href="docs/media/ode_ibfgs.mp4">MP4, 1080p</a>)</sub>
-</td>
-<td align="center" width="50%">
-<img src="docs/media/laplace_ibfgs.gif" alt="IBFGS steering the solution of the Laplace equation through the measured nodes" width="100%"><br>
-<sub><b>Laplace</b>: recovering a boundary control of the 2-D Laplace equation from interior measurements (<a href="docs/media/laplace_ibfgs.mp4">MP4, 1080p</a>)</sub>
-</td>
-</tr>
-</table>
-
-</div>
-
-SimOpt solves parameter-estimation problems constrained by differential equations with
+SimOpt fits the parameters of a model governed by differential equations to measurements, with
 **gradients that are never exact**. Every state and adjoint equation is solved only as accurately
-as the current iterate needs, and the descent method is designed to tolerate exactly that error.
+as the current iterate needs, and the descent method is built to tolerate exactly that error. You
+bring the equations and your own solvers; SimOpt decides the tolerances and does the optimization.
 
 > [!NOTE]
 > SimOpt implements the methods of the doctoral thesis *Métodos inexatos de primeira ordem com
@@ -48,45 +46,79 @@ as the current iterate needs, and the descent method is designed to tolerate exa
 > DE-constrained optimization*](https://doi.org/10.1007/s40314-026-03794-2),
 > Comp. Appl. Math. **45**, 413 (2026).
 
-## Highlights
+## At a glance
 
-- **Certified inexact gradients.** The relative-error condition H.12 holds at every iteration,
-  not on average, because the tolerance controller uses the exact constants of the error bound.
-- **Up to 29× faster than the thesis settings**, with the same methods, solvers and stopping test
-  ([validation](#validation)).
-- **Methods exactly as in the thesis.** Every free parameter of the `recommended` preset is chosen
-  by a documented study ([`docs/PARAMETERS.md`](docs/PARAMETERS.md)).
-- **Engineered for speed.** No allocation in the iteration loop, the reduced gradient in O(M)
-  without Jacobians, cache-blocked kernels: about 0.7 µs per ODE iteration.
-- **Reproducible bit for bit.** Deterministic work model, and every run records its resolved
-  configuration, build and exact final gradient.
-- **Publication-ready output.** LaTeX-typeset, colour-blind-safe figures (PDF and 600 dpi PNG),
-  animations, resumable parameter sweeps.
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 29×
+**faster than the thesis settings**, with the same methods, solvers and stopping test
+([validation](#validation)).
+
+</td>
+<td width="33%" valign="top">
+
+### 100 %
+**of the iterations meet H.12** with the certified tolerance controller, which uses the exact
+constants of the error bound ([H.12](#h12-at-every-iteration)).
+
+</td>
+<td width="33%" valign="top">
+
+### 0.7 µs
+**per ODE iteration.** No allocation in the iteration loop, the reduced gradient in O(M), and
+cache-blocked kernels.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 24 / 24
+**runs reproduced bit for bit.** Each run records its resolved configuration, build and exact
+final gradient.
+
+</td>
+<td valign="top">
+
+### 8 problems
+**with tests and videos**: the two problems of the thesis and a [gallery](#gallery) of six more
+inverse problems.
+
+</td>
+<td valign="top">
+
+### 1 call
+**`simopt::minimize`** on a plain type with your equations. No base class, no framework to
+inherit ([how](#use-simopt-on-your-own-problem)).
+
+</td>
+</tr>
+</table>
 
 ## Quick start
 
-> [!TIP]
-> Ready-to-run executables for Linux and Windows (no installation, no dependencies) are attached
-> to every [release](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest). Unpack
-> and run `bin/simopt run configs/recommended/ode_ibfgs.json --out runs/ode`. The `x86-64-v3`
-> builds (`…-v3`) are faster on Intel Haswell, AMD Zen and newer processors (AVX2 and FMA).
+**Download and run.** Executables for Linux and Windows, with no installation and no dependencies,
+are attached to every [release](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest).
+The `…-v3` builds are faster on Intel Haswell, AMD Zen and newer processors (AVX2, FMA).
 
-To build from source you need a C++23 compiler (GCC ≥ 14 or Clang ≥ 18 on Linux, MinGW-w64
-GCC ≥ 14 on Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched
-otherwise.
+```bash
+bin/simopt run configs/recommended/ode_ibfgs.json --out runs/ode
+bin/simopt problems          # every problem it knows
+```
+
+**Build from source.** You need a C++23 compiler (GCC ≥ 14, Clang ≥ 18, MinGW-w64 GCC ≥ 14),
+CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 are fetched if they are not installed.
+`--preset x86-64-v3` or `--preset native` runs 1.2–1.5× faster than the portable build
+([measurements](docs/PARAMETERS.md#e10--implementation-choices-that-leave-the-method-unchanged)).
 
 ```bash
 cmake --preset release
 cmake --build --preset release
-ctest --preset release            # unit, contract and theory tests
-
+ctest --preset release       # unit, contract and theory tests
 build/release/simopt run configs/recommended/ode_ibfgs.json --out runs/ode
 ```
-
-> [!NOTE]
-> On a recent x86-64 machine, `cmake --preset x86-64-v3` (AVX2 and FMA) or `--preset native`
-> runs 1.2–1.5× faster than the portable `release` build
-> ([measurements](docs/PARAMETERS.md#e10--implementation-choices-that-leave-the-method-unchanged)).
 
 A configuration names a preset and overrides only what it needs. Unknown keys are rejected with a
 suggestion.
@@ -122,107 +154,248 @@ simopt-analysis animate runs/laplace_ibfgs_M64    # MP4 (1080p) + GIF, needs ffm
 
 python experiments/validate.py                    # thesis vs recommended, 24 runs
 python experiments/gallery.py --videos            # every figure and video of this page
+python experiments/problem_gallery.py             # the gallery runs and videos
 ```
 
 See [`python/README.md`](python/README.md).
 
 </details>
 
-## Your own problem
+## Use SimOpt on your own problem
 
-SimOpt is also a C++ library. Write your state and adjoint equations with your own solvers as a
-plain type, and the oracle, the tolerance control and the descent method of the thesis are yours:
+SimOpt is also a C++ library. Your problem is a plain type with your state and adjoint equations
+and your own solvers. Any solver works (SOR, CG, GMRES, a direct factorization), as long as it
+stops when its residual is below the tolerance that SimOpt asks for.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/workflow_dark.png">
+    <img src="docs/media/workflow_light.png" alt="Three steps: write your equations, check the adjoint, call simopt::minimize; SimOpt runs ARTEA, the certified tolerance controller and IGDM-D" width="100%">
+  </picture>
+</p>
+
+The example below is complete and runs as it is ([`examples/rod.hpp`](examples/rod.hpp),
+[`examples/quickstart.cpp`](examples/quickstart.cpp)). It finds the heat source of a rod from 12
+temperature samples:
+
+```math
+-u''(x) = \sum_{j=1}^{4} z_j \sin(j\pi x)\ \text{ in } (0,1),\quad u(0) = u(1) = 0,\qquad
+F(\mathbf{z}) = \sum_{i} \bigl(u(x_i) - d_i\bigr)^2 .
+```
+
+### 1 · Write your problem
+
+<details open>
+<summary>Six members make a <code>simopt::ReducedProblem</code> (checked at compile time)</summary>
+
+```cpp
+#include <simopt/reduced_problem.hpp>
+
+class HeatSource {
+public:
+    struct State { simopt::Vec u, psi; };   // what a solve changes; also the next warm start
+
+    std::size_t designDim() const { return n_; }
+    State makeState() const { return {simopt::Vec(M_, 0.0), simopt::Vec(M_, 0.0)}; }
+
+    // A u = Phi z, until ||A u - Phi z|| < ctl.tol: the tolerance SimOpt chose for this iterate
+    simopt::SolveReport solveState(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const {
+        simopt::Vec b(M_, 0.0);
+        for (std::size_t j = 0; j < n_; ++j)
+            for (int i = 0; i < M_; ++i) b[i] += z[j] * phi_[j][i];
+        return sor(b, ctl, s.u);                  // your solver, your stopping test
+    }
+    // A^T psi = dF/du = 2 (u_i - d_i) at the sensors
+    simopt::SolveReport solveAdjoint(const simopt::Vec&, const simopt::SolveControl& ctl, State& s) const {
+        simopt::Vec b(M_, 0.0);
+        for (std::size_t k = 0; k < sensors_.size(); ++k) b[sensors_[k]] = 2.0 * (s.u[sensors_[k]] - data_[k]);
+        return sor(b, ctl, s.psi);
+    }
+    double objective(const simopt::Vec&, const State& s) const {
+        double f = 0.0;
+        for (std::size_t k = 0; k < sensors_.size(); ++k) f += std::pow(s.u[sensors_[k]] - data_[k], 2);
+        return f;
+    }
+    // reduced gradient: grad F = -(dR/dz)^T psi = Phi^T psi
+    void gradient(const simopt::Vec&, const State& s, simopt::Vec& g) const {
+        g.assign(n_, 0.0);
+        for (std::size_t j = 0; j < n_; ++j) g[j] = simopt::dot(phi_[j], s.psi);
+    }
+    // ... constructor (grid, sensors, synthetic data) and the SOR solver: see examples/rod.hpp
+};
+```
+
+</details>
+
+### 2 · Check the adjoint
+
+A wrong adjoint is the most common bug. Check it once, at any point:
+
+```cpp
+const auto check = simopt::checkGradient(problem, {0.3, 0.2, -0.1, 0.5});
+std::println("adjoint vs finite differences: relative error {:.2e}", check.relativeError);
+```
+
+### 3 · Minimize
 
 ```cpp
 #include <simopt/minimize.hpp>
 
-struct MyProblem {                       // any type with these members is a simopt::ReducedProblem
-    struct State { simopt::Vec u, psi; };  // what a solve changes (and its warm start)
-    std::size_t designDim() const;
-    State makeState() const;
-    simopt::SolveReport solveState(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;    // ||R|| < ctl.tol
-    simopt::SolveReport solveAdjoint(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;
-    double objective(const simopt::Vec& z, const State& s) const;
-    void gradient(const simopt::Vec& z, const State& s, simopt::Vec& g) const;
-};
-
-auto r = simopt::minimize(MyProblem{/*...*/}, z0);                    // IBFGS + ARTEA
-auto s = simopt::minimize(problem, z0, simopt::Options::igd(), [](const simopt::IterationEvent& e) {
-    return e.gradNorm > 1e-6;                                           // a callback can stop the run
+simopt::Options opt;          // IBFGS + ARTEA; or simopt::Options::igd(), ::gd()
+opt.stop.gradTol = 1e-8;
+const auto r = simopt::minimize(problem, z0, opt, [](const simopt::IterationEvent& e) {
+    if (e.k % 1000 == 0) std::println("k = {:4d}   F = {:.3e}   |g~| = {:.3e}", e.k, e.objective, e.gradNorm);
+    return true;              // return false to stop the run here
 });
 ```
 
-Every choice of the thesis is an option: exact or ARTEA gradients; certified, calibrated, fixed,
-scheduled or your own tolerance controller; steepest descent, BFGS or your own direction (always
-under the H.8 safeguard); theory, constant or diminishing steps. `simopt::checkGradient` tests the
-adjoint against finite differences. Link with `find_package(SimOpt 3)` and `SimOpt::core`, or
-fetch it with `FetchContent`.
+```text
+adjoint vs finite differences: relative error 3.72e-08
+  k =    0   F = 6.698e-02   |g~| = 1.292e-01
+  k = 1000   F = 1.219e-06   |g~| = 3.862e-05
+  k = 2000   F = 6.241e-09   |g~| = 2.799e-06
+  k = 3000   F = 3.194e-11   |g~| = 1.952e-07
+  k = 4000   F = 1.633e-13   |g~| = 1.441e-08
 
-The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds a complete
-example step by step ([`examples/`](examples)); the two thesis problems below are written against
-the same contract.
-
-## The problems
-
-### ODE: parameter identification (thesis, Sec. 2.2)
-
-```math
-\begin{aligned}
-&\min_{\mathbf{z} \in \mathbb{R}^8}\; F(\mathbf{z}) = \sum_{i \in I} \bigl(u(x_i; \mathbf{z}) - u^*_i\bigr)^2 + \lambda\,(z_0 - 1)^2,\qquad \mathbf{z} = (z_0, \dots, z_7),\\
-&\text{s.t. } z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2 \text{ in } (0,1),\qquad u(0) = z_6,\quad u(1) = z_7 .
-\end{aligned}
+converged after 4136 iterations (4141 state and 4145 adjoint solves, 0.067 s)
+  z[0] = +1.000000   (true +1.000000)
+  z[1] = -0.500000   (true -0.500000)
+  z[2] = +0.250002   (true +0.250000)
+  z[3] = +0.799983   (true +0.800000)
 ```
 
-State and adjoint: tridiagonal systems solved by SOR with the optimal relaxation factor.
+### Link it
 
-### Laplace: boundary control (thesis, Sec. 2.3)
-
-```math
-\begin{aligned}
-&\min_{\mathbf{z} \in \mathbb{R}^3}\; F(\mathbf{z}) = \sum_{i \in I} \bigl(u(x_i, y_i; \mathbf{z}) - u^*_i\bigr)^2,\qquad \mathbf{z} = (z_0, z_1, z_2),\\
-&\text{s.t. } \Delta u = 0 \text{ in } \Omega = (0,1)^2,\qquad u(1, y) = z_0 + z_1 y + z_2 y^2,\quad u = 0 \text{ elsewhere on } \partial\Omega .
-\end{aligned}
+```cmake
+find_package(SimOpt 3 REQUIRED)            # after installing SimOpt, or FetchContent_Declare(...)
+target_link_libraries(my_app PRIVATE SimOpt::core)
 ```
 
-State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
+### Make it yours
+
+Every choice of the thesis is an option, and the optional members of your problem unlock more:
+
+| You want | Write |
+|---|---|
+| steepest descent with ARTEA (IGD), or exact gradients (GD) | `simopt::Options::igd()`, `simopt::Options::gd()` |
+| H.12 certified at every iteration | add `std::optional<simopt::ErrorConstants> errorConstants(const Vec& z) const` |
+| the exact step of H.13 for a quadratic F | add `bool constantHessian() const { return true; }` |
+| a constant or diminishing step | `opt.step.kind = simopt::StepOptions::Kind::Constant;` and `opt.step.t` |
+| fixed, scheduled or your own tolerance control | `opt.oracle.gamma.kind = simopt::GammaOptions::Kind::Fixed` (or `Scheduled`, `Custom`) |
+| your own direction (kept safe by the H.8 safeguard) | `opt.direction.kind = simopt::DirectionOptions::Kind::Custom` and `opt.direction.custom` |
+| videos like the ones on this page | add `stateField(s)` and `measurements()`, register the type with `simopt::app::registerProblem` ([as the gallery does](apps/simopt/gallery.cpp)) and run it with `output.snapshots` |
+
+The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds the example
+step by step, and [`examples/options_tour.cpp`](examples/options_tour.cpp) runs every option.
 
 ## Gallery
 
-Six more inverse problems written against the same contract
-([`examples/gallery`](examples/gallery), [details](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html)),
-each with its own solver and adjoint, data generated from known parameters, and tests that the
-run ends within 1e-6 of them. All state equations are linear in the state. Each design is placed
-where the state depends on it linearly when the physics allows (the flexibility of the beam rather
-than its stiffness: a quadratic objective with a unique minimizer), positive coefficients of an
-operator are parametrized by their logarithm, and each design is kept small and well seen by the
-sensors (a well-conditioned objective).
+Six inverse problems written against the same contract
+([`examples/gallery`](examples/gallery), [details](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html)).
+Each one has its own solver and adjoint, data generated from known parameters, and a test that
+the run ends within 10⁻⁶ of them. All state equations are linear in the state. Each design sits
+where the state depends on it as simply as the physics allows, and is kept small and well seen by
+the sensors, so the objective is well conditioned and its minimizer unique.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/gallery/beam.gif" alt="IBFGS recovering the flexibility of a damaged beam" width="100%"><br>
-<sub><b>Beam</b>: flexibility of 6 segments of a damaged Euler–Bernoulli beam from 15 deflections. SOR, certified γ (<a href="docs/media/gallery/beam.mp4">MP4</a>)</sub></td>
-<td width="50%"><img src="docs/media/gallery/heat_source.gif" alt="IBFGS locating a heat source in a plate" width="100%"><br>
-<sub><b>Heat source</b>: power, position and width of a source from 81 temperatures. SOR, certified γ (<a href="docs/media/gallery/heat_source.mp4">MP4</a>)</sub></td>
+<td width="50%" valign="top">
+
+**Beam** · damage detection<br>
+<a href="docs/media/gallery/beam.mp4"><img src="docs/media/gallery/beam.gif" alt="IBFGS recovering the flexibility of a damaged beam" width="100%"></a>
+<sub>Flexibility 1/EI of 6 segments of an Euler–Bernoulli beam from 15 deflections.</sub><br>
+`SOR` `certified γ` `quadratic F` `error 3·10⁻⁷`
+
+</td>
+<td width="50%" valign="top">
+
+**Heat source** · locating a source in a plate<br>
+<a href="docs/media/gallery/heat_source.mp4"><img src="docs/media/gallery/heat_source.gif" alt="IBFGS locating a heat source in a plate" width="100%"></a>
+<sub>Power, position and width of a Gaussian source from 81 temperatures (2-D Poisson).</sub><br>
+`SOR 2-D` `certified γ` `error 2·10⁻⁹`
+
+</td>
 </tr>
 <tr>
-<td><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the pollution sources of a plume" width="100%"><br>
-<sub><b>Plume</b>: emission rates of 6 candidate sources in a wind field (advection–diffusion). GMRES, certified γ (<a href="docs/media/gallery/plume.mp4">MP4</a>)</sub></td>
-<td><img src="docs/media/gallery/conductivity.gif" alt="IBFGS recovering the conductivity of a bar" width="100%"><br>
-<sub><b>Conductivity</b>: k(x) of a bar from 20 temperatures, with a heat flux at one end. PCG, calibrated γ (<a href="docs/media/gallery/conductivity.mp4">MP4</a>)</sub></td>
+<td valign="top">
+
+**Plume** · pollution sources in a wind field<br>
+<a href="docs/media/gallery/plume.mp4"><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the pollution sources of a plume" width="100%"></a>
+<sub>Emission rates of 6 candidate sources, advection–diffusion with upwind differences.</sub><br>
+`GMRES` `certified γ` `quadratic F` `error 1·10⁻⁹`
+
+</td>
+<td valign="top">
+
+**Conductivity** · k(x) of a bar<br>
+<a href="docs/media/gallery/conductivity.mp4"><img src="docs/media/gallery/conductivity.gif" alt="IBFGS recovering the conductivity of a bar" width="100%"></a>
+<sub>log k on 5 hats from 20 temperatures, with a heat flux at one end.</sub><br>
+`PCG` `calibrated γ` `error 2·10⁻⁷`
+
+</td>
 </tr>
 <tr>
-<td><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"><br>
-<sub><b>Reaction</b>: reaction rate c(x) of a reaction–diffusion medium from 20 concentrations. SOR, calibrated γ (<a href="docs/media/gallery/reaction.mp4">MP4</a>)</sub></td>
-<td><img src="docs/media/gallery/ode_experiments.gif" alt="IBFGS recovering the operator and the source of the thesis ODE" width="100%"><br>
-<sub><b>The thesis ODE, identifiable</b>: operator and source of u'' + a u' + b u = f from three experiments. From one solution, as in the thesis, it is not identifiable (cond 3.5e11); here cond 4e2 and z ends within 1e-6 of z_ref. SOR, calibrated γ (<a href="docs/media/gallery/ode_experiments.mp4">MP4</a>)</sub></td>
+<td valign="top">
+
+**Reaction** · reaction rate of a medium<br>
+<a href="docs/media/gallery/reaction.mp4"><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"></a>
+<sub>log c(x) on 7 hats of a reaction–diffusion equation from 20 concentrations.</sub><br>
+`SOR` `calibrated γ` `error 7·10⁻⁸`
+
+</td>
+<td valign="top">
+
+**The thesis ODE, identifiable** · three experiments<br>
+<a href="docs/media/gallery/ode_experiments.mp4"><img src="docs/media/gallery/ode_experiments.gif" alt="IBFGS recovering the operator and the source of the thesis ODE" width="100%"></a>
+<sub>u'' + a u' + b u = f with a Legendre source. From one solution it is not identifiable (cond 3.5·10¹¹); with three experiments, cond 4·10².</sub><br>
+`SOR` `calibrated γ` `error 6·10⁻⁷`
+
+</td>
 </tr>
 </table>
 
+<sub>Click an animation for its 1080p MP4. Errors are max |z − z<sub>true</sub>| at the end of the run.</sub>
+
 ```sh
-simopt problems
+simopt problems                              # ode, laplace and the six above
 simopt run configs/gallery/plume.json
-python experiments/problem_gallery.py   # all six, with videos
+python experiments/problem_gallery.py        # all six runs, with videos
 ```
+
+## The thesis problems
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**ODE** · parameter identification (Sec. 2.2)<br>
+<a href="docs/media/ode_ibfgs.mp4"><img src="docs/media/ode_ibfgs.gif" alt="IBFGS fitting the solution of a boundary-value problem to 12 measurements" width="100%"></a>
+<sub>The 8 coefficients and boundary values of a 1-D boundary-value problem from 12 measurements.</sub><br>
+`SOR` `certified γ`
+
+</td>
+<td width="50%" valign="top">
+
+**Laplace** · boundary control (Sec. 2.3)<br>
+<a href="docs/media/laplace_ibfgs.mp4"><img src="docs/media/laplace_ibfgs.gif" alt="IBFGS steering the solution of the Laplace equation through the measured nodes" width="100%"></a>
+<sub>A boundary control of the 2-D Laplace equation from interior measurements.</sub><br>
+`AF1/ADI` `GMRES` `certified γ`
+
+</td>
+</tr>
+</table>
+
+```math
+\begin{aligned}
+&\textbf{ODE:}\quad \min_{\mathbf{z} \in \mathbb{R}^8} \sum_{i \in I} \bigl(u(x_i; \mathbf{z}) - u^*_i\bigr)^2 + \lambda\,(z_0 - 1)^2
+\ \text{ s.t. } z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2,\ u(0) = z_6,\ u(1) = z_7,\\
+&\textbf{Laplace:}\quad \min_{\mathbf{z} \in \mathbb{R}^3} \sum_{i \in I} \bigl(u(x_i, y_i; \mathbf{z}) - u^*_i\bigr)^2
+\ \text{ s.t. } \Delta u = 0 \text{ in } (0,1)^2,\ u(1, y) = z_0 + z_1 y + z_2 y^2,\ u = 0 \text{ elsewhere.}
+\end{aligned}
+```
+
+ODE: tridiagonal systems solved by SOR with the optimal relaxation factor. Laplace: AF1/ADI with
+Thomas sweeps for the state, GMRES preconditioned by block SOR for the adjoint.
 
 ## How it works
 
@@ -364,6 +537,8 @@ scripted in [`experiments/`](experiments) and documented, with their tables, in
 | Where | What |
 |---|---|
 | [API reference](https://humbertogimenesmacedo.github.io/sim-opt/) | the C++ library: every class and header, generated by Doxygen |
+| [Tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) | your own problem, step by step |
+| [Gallery](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html) | the six gallery problems: equations, design choices, conditioning |
 | [`docs/PARAMETERS.md`](docs/PARAMETERS.md) | every parameter, its default and the study behind it |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | design notes, written with the thesis (in Portuguese) |
 | [`python/README.md`](python/README.md) | the `simopt-analysis` package: readers, figures, animations, sweeps |
