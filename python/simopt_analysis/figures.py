@@ -238,12 +238,17 @@ def solution(run, width="single"):
     return fig
 
 
-def h12_ratio(groups, width="double", aspect=0.34):
+def h12_ratio(groups, width="double", aspect=0.34, ncols=None):
     """H.12 check: ||g~ - grad F|| / (zeta ||grad F||) per iteration (iterations.csv column
-    h12_ratio, written with output.check_h12_every). ``groups``: list of (title, [(label, run)]).
+    h12_ratio, written with output.check_h12_every). ``groups``: list of (title, [(label, run)]),
+    one panel each, ``ncols`` panels per row (default: one row).
     Values above 1 violate H.12; the share of violating iterations is given in the legend."""
-    fig, axes = style.figure(width, aspect=aspect, ncols=len(groups), sharey=True)
-    axes = np.atleast_1d(axes)
+    ncols = ncols or len(groups)
+    nrows = -(-len(groups) // ncols)
+    fig, axes = style.figure(width, aspect=aspect * nrows, nrows=nrows, ncols=ncols, sharey=True)
+    axes = np.atleast_1d(axes).ravel()
+    for ax in axes[len(groups):]:
+        ax.set_visible(False)
     for ax, (title, series) in zip(axes, groups):
         for i, (lab, r) in enumerate(series):
             it = r.iterations
@@ -258,7 +263,8 @@ def h12_ratio(groups, width="double", aspect=0.34):
         ax.axhspan(1, 1e3, color="#d55e00", alpha=0.06, linewidth=0, zorder=0)
         ax.axhline(1, color=style.INK, linewidth=0.7)
         ax.annotate("H.12 violated", (0.98, 1), xycoords=("axes fraction", "data"), xytext=(0, 4),
-                    textcoords="offset points", ha="right", fontsize="x-small", color=style.INK_MUTED)
+                    textcoords="offset points", ha="right", fontsize="x-small", color=style.INK_MUTED, zorder=5,
+                    bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=1.0))
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_ylim(1e-3, 1e2)
@@ -267,7 +273,8 @@ def h12_ratio(groups, width="double", aspect=0.34):
         ax.legend(loc="upper left", ncol=1, fontsize="x-small", frameon=True, facecolor="white",
                   edgecolor="none", framealpha=0.9)
         ax.set_title(title, loc="left", fontsize="medium")
-    axes[0].set_ylabel(style.H12_RATIO)
+    for r in range(nrows):
+        axes[r * ncols].set_ylabel(style.H12_RATIO)
     return fig
 
 

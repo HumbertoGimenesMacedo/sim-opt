@@ -22,6 +22,8 @@ reaction) or both (the ODE), never as a nonlinearity in \f$\mathbf{u}\f$. Every 
 gradients: the H.12 checks of the tests compare with the gradient from a factorization, not from
 tighter iterative solves.
 
+\image html h12_gallery.png "H.12 ratio at every iteration of each gallery run, against the exact gradient of the direct solver: certified gamma never exceeds 1, calibrated gamma does in up to 29 % of the iterations." width=100%
+
 ## Getting z to z_true
 
 With noise-free data, \f$\mathbf{z}_{\mathrm{true}}\f$ is a minimizer, and the run should end close

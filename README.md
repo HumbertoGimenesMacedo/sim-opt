@@ -532,12 +532,19 @@ gradient norm up to 2.1× above the tolerance; the recommended runs reach it.</s
 
 ### H.12 at every iteration
 
-The calibrated controller (probes plus error feedback) meets H.12 on average but violates it in
-up to 4 % of the iterations, by up to 38×. The certified controller never does, at a comparable
-cost.
+Each panel plots the H.12 ratio at every iteration,
+$`\left\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla\widetilde{F}(\mathbf{z}_k)\right\|_2 \big/ \bigl(\zeta \left\|\nabla\widetilde{F}(\mathbf{z}_k)\right\|_2\bigr)`$.
+The exact gradient $`\nabla\widetilde{F}(\mathbf{z}_k)`$ comes from the problem's direct solver
+(LU or the sine transform), whose correctness the Taylor test checks.
+
+- **Calibrated γ** (probes plus error feedback) meets H.12 on average but not at every iteration.
+  - Thesis problems: it violates H.12 in up to 4 % of the iterations, by up to 38×.
+  - Gallery: up to 29 % of the iterations (beam).
+- **Certified γ** never violates H.12, on all eight problems.
 
 <p align="center">
-<img src="docs/figures/h12.png" alt="Relative gradient error divided by zeta, calibrated vs certified gamma" width="100%">
+<img src="docs/figures/h12.png" alt="H.12 ratio at every iteration, calibrated vs certified gamma, thesis problems" width="100%">
+<img src="docs/figures/h12_gallery.png" alt="H.12 ratio at every iteration, calibrated vs certified gamma, the six gallery problems" width="100%">
 </p>
 
 <details>
