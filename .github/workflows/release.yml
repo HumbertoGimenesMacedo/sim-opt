@@ -32,10 +32,10 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev
+          sudo apt-get install -y --no-install-recommends g++-14 ninja-build nlohmann-json3-dev
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=ON \
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=ON \
                 -DSIMOPT_ARCH="${{ matrix.arch }}" -DSIMOPT_BUILD_TESTS=OFF -DSIMOPT_BUILD_BENCH=OFF \
                 -DCMAKE_EXE_LINKER_FLAGS="-static"
           cmake --build build -j 4

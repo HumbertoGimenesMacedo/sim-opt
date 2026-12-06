@@ -1,14 +1,10 @@
-// Builder: a resolved configuration -> the object graph of one run (problem, oracle with its
-// tolerance controller, optimizer with its direction and step rules).
+// Builder: a resolved configuration -> problem + simopt::Options -> simopt::Minimizer. The JSON is
+// only translated here; every rule that turns options into a run lives in the library (minimize.cpp).
 #include "simopt/app/config.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-#include "simopt/oracle/artea.hpp"
-#include "simopt/oracle/calibrated_gamma.hpp"
-#include "simopt/oracle/certified_gamma.hpp"
-#include "simopt/oracle/curvature.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
@@ -33,7 +29,7 @@ T get(const json& j, const char* key) {
 
 // -------------------------------------------------------------------------------- builder
 
-std::unique_ptr<problems::Problem> buildProblem(const json& p) {
+std::shared_ptr<const problems::Problem> buildProblem(const json& p) {
     const std::string type = get<std::string>(p, "type");
     if (type == "ode") {
         problems::SecondOrderOde::Options o;
@@ -48,7 +44,7 @@ std::unique_ptr<problems::Problem> buildProblem(const json& p) {
                                  : problems::SecondOrderOde::OmegaFormula::Legacy;
         o.stateGuess = parseGuess(get<std::string>(p, "state_guess"));
         o.adjointGuess = parseGuess(get<std::string>(p, "adjoint_guess"));
-        return std::make_unique<problems::SecondOrderOde>(o);
+        return makeProblem(problems::SecondOrderOde(o));
     }
     if (type == "laplace") {
         problems::Laplace2D::Options o;
@@ -86,50 +82,59 @@ std::unique_ptr<problems::Problem> buildProblem(const json& p) {
             o.precondOmega = po.get<double>();
             require(o.precondOmega > 0.0 && o.precondOmega < 2.0, "problem.precond_omega must be in (0, 2)");
         }
-        return std::make_unique<problems::Laplace2D>(o);
+        return makeProblem(problems::Laplace2D(std::move(o)));
     }
+    if (const ProblemType* t = findProblemType(type)) return t->make(p);
     throw ConfigError("unknown problem type '" + type + "'");
 }
 
 namespace {
 
-std::unique_ptr<oracle::ToleranceController> buildGamma(const json& g, const problems::Problem& prob) {
+GammaOptions parseGamma(const json& g) {
+    GammaOptions o;
     const std::string type = get<std::string>(g, "type");
-    if (type == "fixed") return std::make_unique<oracle::FixedGamma>(get<double>(g, "gamma1"), get<double>(g, "gamma2"));
-    if (type == "scheduled") {
+    if (type == "fixed") {
+        o.kind = GammaOptions::Kind::Fixed;
+        o.gamma1 = get<double>(g, "gamma1");
+        o.gamma2 = get<double>(g, "gamma2");
+    } else if (type == "scheduled") {
+        o.kind = GammaOptions::Kind::Scheduled;
+        o.gamma1 = get<double>(g, "gamma1");
+        o.gamma2 = get<double>(g, "gamma2");
         const std::string kind = get<std::string>(g, "schedule");
         const double p = g.value("p", 0.5);
-        std::function<double(int)> phi;
-        if (kind == "power") phi = [p](int k) { return std::pow(k + 1.0, -p); };
-        else if (kind == "log") phi = [](int k) { return 1.0 / std::log(std::exp(1.0) + k); };
-        else if (kind == "loglog") phi = [](int k) { return 1.0 / std::log(std::log(std::exp(std::exp(1.0)) + k)); };
+        if (kind == "power") o.schedule = [p](int k) { return std::pow(k + 1.0, -p); };
+        else if (kind == "log") o.schedule = [](int k) { return 1.0 / std::log(std::exp(1.0) + k); };
+        else if (kind == "loglog") o.schedule = [](int k) { return 1.0 / std::log(std::log(std::exp(std::exp(1.0)) + k)); };
         else throw ConfigError("gamma.schedule must be power | log | loglog");
-        return std::make_unique<oracle::ScheduledGamma>(get<double>(g, "gamma1"), get<double>(g, "gamma2"), phi, kind);
+        o.scheduleName = kind;
+    } else if (type == "calibrated") {
+        o.kind = GammaOptions::Kind::Calibrated;
+        auto& c = o.calibrated;
+        c = {};  // keys left out take the controller's own defaults, as before the library API
+        c.safety = g.value("zeta_safety", c.safety);
+        c.errorFeedback = g.value("error_feedback", c.errorFeedback);
+        c.feedbackTarget = g.value("feedback_target", c.feedbackTarget);
+        c.dMargin = g.value("d_margin", c.dMargin);
+        c.firstProbeGap = g.value("first_probe_gap", c.firstProbeGap);
+        c.probeGrowth = g.value("probe_growth", c.probeGrowth);
+        c.looseFactor = g.value("loose_factor", c.looseFactor);
+        c.gammaMin = g.value("gamma_min", c.gammaMin);
+        c.gammaMax = g.value("gamma_max", c.gammaMax);
+        c.maxChange = g.value("max_change", c.maxChange);
+        c.costSplit = g.value("cost_split", c.costSplit);
+    } else if (type == "certified") {
+        o.kind = GammaOptions::Kind::Certified;
+        auto& c = o.certified;
+        c = {};
+        c.safety = g.value("zeta_safety", c.safety);
+        c.costSplit = g.value("cost_split", c.costSplit);
+        c.maxInflation = g.value("max_inflation", c.maxInflation);
+        require(c.maxInflation >= 0.0, "certified gamma: max_inflation must be >= 0");
+    } else {
+        throw ConfigError("unknown gamma type '" + type + "' (fixed | scheduled | calibrated | certified)");
     }
-    if (type == "calibrated") {
-        oracle::CalibratedGamma::Options o;
-        o.safety = g.value("zeta_safety", o.safety);
-        o.errorFeedback = g.value("error_feedback", o.errorFeedback);
-        o.feedbackTarget = g.value("feedback_target", o.feedbackTarget);
-        o.dMargin = g.value("d_margin", o.dMargin);
-        o.firstProbeGap = g.value("first_probe_gap", o.firstProbeGap);
-        o.probeGrowth = g.value("probe_growth", o.probeGrowth);
-        o.looseFactor = g.value("loose_factor", o.looseFactor);
-        o.gammaMin = g.value("gamma_min", o.gammaMin);
-        o.gammaMax = g.value("gamma_max", o.gammaMax);
-        o.maxChange = g.value("max_change", o.maxChange);
-        o.costSplit = g.value("cost_split", o.costSplit);
-        return std::make_unique<oracle::CalibratedGamma>(o);
-    }
-    if (type == "certified") {
-        oracle::CertifiedGamma::Options o;
-        o.safety = g.value("zeta_safety", o.safety);
-        o.costSplit = g.value("cost_split", o.costSplit);
-        o.maxInflation = g.value("max_inflation", o.maxInflation);
-        require(o.maxInflation >= 0.0, "certified gamma: max_inflation must be >= 0");
-        return std::make_unique<oracle::CertifiedGamma>(prob, o);
-    }
-    throw ConfigError("unknown gamma type '" + type + "' (fixed | scheduled | calibrated | certified)");
+    return o;
 }
 
 optim::H8Params parseH8(const json& h) {
@@ -159,20 +164,18 @@ double tolOr(const json& o, const char* key) {  // number | "initial" (NaN, reso
 
 }  // namespace
 
-Experiment build(const json& c, const instrument::EventBus* bus) {
-    Experiment e;
-    e.config = c;
-    e.problem = buildProblem(c.at("problem"));
-    e.z0 = get<Vec>(c, "z0");
-    require(e.z0.size() == e.problem->designDim(), "z0 has the wrong dimension for this problem");
-
+Options optionsFromJson(const json& c) {
+    Options opt;
     // ---- oracle ----
     const json& oc = c.at("oracle");
     const std::string otype = get<std::string>(oc, "type");
     if (otype == "fixed_tolerance") {
-        e.oracle = std::make_unique<oracle::FixedToleranceOracle>(*e.problem, get<double>(oc, "tau_R"), get<double>(oc, "tau_psi"));
+        opt.oracle.kind = OracleOptions::Kind::FixedTolerance;
+        opt.oracle.tauR = get<double>(oc, "tau_R");
+        opt.oracle.tauPsi = get<double>(oc, "tau_psi");
     } else if (otype == "artea") {
-        oracle::ArteaParams prm;
+        opt.oracle.kind = OracleOptions::Kind::Artea;
+        oracle::ArteaParams& prm = opt.oracle.artea;
         prm.rhoR = get<double>(oc, "rho_R");
         prm.rhoPsi = get<double>(oc, "rho_psi");
         prm.floorR = get<double>(oc, "floor_R");
@@ -183,7 +186,7 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
         prm.initialTolPsi = tolOr(oc, "initial_tau_psi");
         prm.maxStateTries = get<int>(oc, "max_state_tries");
         prm.maxAdjointTries = get<int>(oc, "max_adjoint_tries");
-        e.oracle = std::make_unique<oracle::ArteaOracle>(*e.problem, buildGamma(oc.at("gamma"), *e.problem), prm);
+        opt.oracle.gamma = parseGamma(oc.at("gamma"));
     } else {
         throw ConfigError("unknown oracle type '" + otype + "' (artea | fixed_tolerance)");
     }
@@ -191,11 +194,11 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
     // ---- direction ----
     const json& dc = c.at("direction");
     const std::string dtype = get<std::string>(dc, "type");
-    std::unique_ptr<optim::DirectionRule> inner;
     if (dtype == "steepest_descent") {
-        inner = std::make_unique<optim::SteepestDescent>();
+        opt.direction.kind = DirectionOptions::Kind::SteepestDescent;
     } else if (dtype == "bfgs") {
-        optim::BfgsOptions b;
+        opt.direction.kind = DirectionOptions::Kind::Bfgs;
+        optim::BfgsOptions& b = opt.direction.bfgs;
         const std::string cur = get<std::string>(dc, "curvature");
         if (cur == "skip_if_not_positive") b.curvature = optim::CurvaturePolicy::SkipIfNotPositive;
         else if (cur == "noise_aware_skip") b.curvature = optim::CurvaturePolicy::NoiseAwareSkip;
@@ -208,89 +211,65 @@ Experiment build(const json& c, const instrument::EventBus* bus) {
         require(h0 == "identity" || h0 == "shanno_phua", "direction.h0: identity | shanno_phua");
         b.h0 = h0 == "identity" ? optim::InitialScaling::Identity : optim::InitialScaling::ShannoPhua;
         b.resetAfterFallbacks = get<int>(dc, "reset_after_fallbacks");
-        inner = std::make_unique<optim::Bfgs>(e.problem->designDim(), b);
     } else {
         throw ConfigError("unknown direction type '" + dtype + "' (steepest_descent | bfgs)");
     }
-    auto dir = std::make_unique<optim::H8Safeguard>(std::move(inner), parseH8(dc.at("h8")));
+    opt.direction.h8 = parseH8(dc.at("h8"));
 
-    // ---- step (Sec. 7.1: inversely proportional to the number of measurements) ----
+    // ---- step ----
     const json& sc = c.at("step");
-    optim::StepRule step;
     const std::string stype = get<std::string>(sc, "type");
     require(stype == "constant" || stype == "diminishing" || stype == "theory",
             "step.type: constant | diminishing | theory");
-    step.kind = stype == "constant"      ? optim::StepRule::Kind::Constant
-                : stype == "diminishing" ? optim::StepRule::Kind::Diminishing
-                                         : optim::StepRule::Kind::Theory;
-    step.b = sc.value("b", 1.0);
-    if (step.kind == optim::StepRule::Kind::Theory) {
-        // zeta of H.12 that the oracle guarantees: 0 for (essentially) exact gradients, the
-        // calibrated target for ARTEA with CalibratedGamma; fixed gammas do not determine it.
-        const optim::H8Params h8 = parseH8(dc.at("h8"));
-        double zeta = 0.0;
-        if (sc.contains("zeta") && sc["zeta"].is_number()) {
-            zeta = sc["zeta"].get<double>();
-        } else if (otype == "artea") {
-            const json& g = oc.at("gamma");
-            const std::string gt = get<std::string>(g, "type");
-            require(gt == "calibrated" || gt == "certified",
-                    "step.type = theory with a fixed or scheduled gamma: give step.zeta (H.12 constant)");
-            const double defSafety = gt == "certified" ? oracle::CertifiedGamma::Options{}.safety
-                                                       : oracle::CalibratedGamma::Options{}.safety;
-            zeta = g.value("zeta_safety", defSafety) * h8.c1p / h8.c2p;  // the same zeta as the controller's
-        }
-        step.zeta = zeta;
-        step.factor = optim::admissibleStepFactor(h8.c1p, h8.c2p, zeta);
-        // theta < 1 leaves room for gamma > 0 in H.13 and for the error of the estimated L, which
-        // is a lower bound of the Lipschitz constant on the level set unless F is quadratic.
-        // "auto" (E06): 0.99 with exact L (quadratic F, nothing to re-estimate), otherwise 0.9 and
-        // scheduled re-estimates (at 0.99 GD diverges on the ODE: L grows ~3 % along the path).
-        const bool exactL = e.problem->constantHessian();
+    StepOptions& so = opt.step;
+    so.kind = stype == "constant"      ? StepOptions::Kind::Constant
+              : stype == "diminishing" ? StepOptions::Kind::Diminishing
+                                       : StepOptions::Kind::Theory;
+    so.b = sc.value("b", 1.0);
+    if (so.kind == StepOptions::Kind::Theory) {
+        if (sc.contains("zeta") && sc["zeta"].is_number()) so.zeta = sc["zeta"].get<double>();
         const json& th = sc.at("theta");
-        if (th.is_string()) {
-            require(th.get<std::string>() == "auto", "step.theta: number in (0, 1) or 'auto'");
-            step.theta = exactL ? 0.99 : 0.9;
-        } else {
-            step.theta = th.get<double>();
-        }
-        require(step.theta > 0 && step.theta < 1, "step.theta must be in (0, 1) (H.13 needs gamma > 0)");
+        if (th.is_string()) require(th.get<std::string>() == "auto", "step.theta: number in (0, 1) or 'auto'");
+        else so.theta = th.get<double>();
         const json ad = sc.value("adapt", json(true));
-        if (ad.is_string()) {
-            require(ad.get<std::string>() == "auto", "step.adapt: true | false | 'auto'");
-            step.adapt = !exactL;
-        } else {
-            step.adapt = ad.get<bool>();
-        }
-        e.config["step"]["theta_value"] = step.theta;
-        e.config["step"]["adapt_value"] = step.adapt;
+        if (ad.is_string()) require(ad.get<std::string>() == "auto", "step.adapt: true | false | 'auto'");
+        else so.adapt = ad.get<bool>();
         const json& L = sc.at("lipschitz");
-        if (L.is_number()) {
-            step.lipschitz = L.get<double>();
-        } else {
-            require(L.get<std::string>() == "hessian", "step.lipschitz: number | hessian");
-            const problems::Problem* prob = e.problem.get();
-            step.lipschitzAt = [prob](const Vec& z) { return oracle::estimateCurvature(*prob, z).lipschitz; };
-        }
-        e.config["step"]["zeta_value"] = zeta;
-        e.config["step"]["factor_value"] = step.factor;
-    } else if (sc.at("t").is_string()) {
-        const auto ns = static_cast<double>(e.problem->measurements().target.size());
-        step.t = (e.problem->name() == "ode") ? 1.15 / c["problem"]["nP"].get<double>() : 3.5 / (ns - 2.0);
+        if (L.is_number()) so.lipschitz = L.get<double>();
+        else require(L.get<std::string>() == "hessian", "step.lipschitz: number | hessian");
+    } else if (!sc.at("t").is_string()) {
+        so.t = sc.at("t").get<double>();
     } else {
-        step.t = sc.at("t").get<double>();
+        require(sc["t"].get<std::string>() == "auto", "step.t: number or 'auto'");
     }
-    if (step.kind != optim::StepRule::Kind::Theory) e.config["step"]["t_value"] = step.t;
+    so.checkAdmissible = sc.value("check_admissible", false);
 
     const json& st = c.at("stop");
-    optim::StoppingRule stop;
-    stop.gradTol = get<double>(st, "grad_tol");
-    stop.maxIters = get<long>(st, "max_iters");
-    stop.maxSeconds = get<double>(st, "max_time");
-    stop.divergenceFactor = get<double>(st, "divergence_factor");
-    stop.stopIfNotCertified = get<bool>(st, "stop_if_not_certified");
+    opt.stop.gradTol = get<double>(st, "grad_tol");
+    opt.stop.maxIters = get<long>(st, "max_iters");
+    opt.stop.maxSeconds = get<double>(st, "max_time");
+    opt.stop.divergenceFactor = get<double>(st, "divergence_factor");
+    opt.stop.stopIfNotCertified = get<bool>(st, "stop_if_not_certified");
+    return opt;
+}
 
-    e.optimizer = std::make_unique<optim::Igdmd>(*e.oracle, std::move(dir), step, stop, bus);
+Experiment build(const json& c) {
+    Experiment e;
+    e.config = c;
+    e.problem = buildProblem(c.at("problem"));
+    e.z0 = get<Vec>(c, "z0");
+    require(e.z0.size() == e.problem->designDim(), "z0 has the wrong dimension for this problem");
+    e.minimizer = std::make_unique<Minimizer>(e.problem, optionsFromJson(c));
+    // resolved values written back, so that a run's own configuration can be re-run
+    const optim::StepRule& step = e.minimizer->step();
+    if (step.kind == optim::StepRule::Kind::Theory) {
+        e.config["step"]["theta_value"] = step.theta;
+        e.config["step"]["adapt_value"] = step.adapt;
+        e.config["step"]["zeta_value"] = step.zeta;
+        e.config["step"]["factor_value"] = step.factor;
+    } else {
+        e.config["step"]["t_value"] = step.t;
+    }
     return e;
 }
 

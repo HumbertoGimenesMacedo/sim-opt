@@ -5,7 +5,8 @@
 #include <algorithm>
 #include <map>
 #include <set>
-#include <sstream>
+#include <ranges>
+#include <string_view>
 #include <vector>
 
 namespace simopt::app {
@@ -23,10 +24,8 @@ void applyOverride(json& doc, const std::string& assignment) {
         value = raw;
     }
     json* node = &doc;
-    std::stringstream ss(path);
-    std::string part;
     std::vector<std::string> parts;
-    while (std::getline(ss, part, '.')) parts.push_back(part);
+    for (auto part : std::views::split(path, '.')) parts.emplace_back(std::string_view(part));
     for (std::size_t i = 0; i + 1 < parts.size(); ++i) node = &(*node)[parts[i]];
     (*node)[parts.back()] = value;
 }
@@ -60,11 +59,20 @@ const KeySet& sectionKeys(const std::string& section, const std::string& variant
         {"h8", {"c1p", "c2p", "length", "test", "c3"}},
         // *_value: resolved values written back by build(), so a run's own config can be re-run
         {"step", {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value",
-                  "zeta_value", "factor_value", "t_value"}},
+                  "zeta_value", "factor_value", "t_value", "check_admissible"}},
         {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified"}},
         {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };
     const std::string id = variant.empty() ? section : section + "/" + variant;
+    if (section == "problem") {
+        if (const ProblemType* t = findProblemType(variant)) {
+            static std::map<std::string, KeySet> registered;
+            auto& ks = registered[variant];
+            if (ks.empty())
+                for (const auto& [k, v] : t->defaults.items()) ks.insert(k);
+            return ks;
+        }
+    }
     const auto it = keys.find(id);
     if (it == keys.end()) throw ConfigError("unknown " + section + " type '" + variant + "'");
     return it->second;

@@ -12,6 +12,7 @@ on), with an ease-in/ease-out at both ends; between two snapshots the field is i
 linearly. The iteration counter, F and the gradient norm are interpolated in log scale."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ from .io import load_run
 
 # palette (Okabe-Ito order as in style.py)
 BLUE, VERMILION, GREEN, SKY = "#0072B2", "#D55E00", "#009E73", "#56B4E9"
+PURPLE, ORANGE = "#CC79A7", "#E69F00"
+CURVES = (BLUE, GREEN, PURPLE, ORANGE, SKY)  # one per experiment, in this order
 INK, MUTED, GRID, PAPER = "#1d1d1f", "#6e6e73", "#e5e5ea", "#ffffff"
 
 
@@ -155,14 +158,54 @@ def _history_axes(fig, rect_g, rect_f, s: Snapshots, tol):
     return update
 
 
+def _z_axes(fig, rect, s: Snapshots, z_true: np.ndarray, label: str, names=None):
+    """Right-hand top panel: the design z_k (bars) against the parameters that generated the data
+    (markers), when the problem reports them."""
+    ax = fig.add_axes(rect)
+    n = len(z_true)
+    j = np.arange(n)
+    lo = min(s.z.min(), z_true.min(), 0.0)
+    hi = max(s.z.max(), z_true.max(), 0.0)
+    pad = 0.12 * (hi - lo if hi > lo else 1.0)
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.axhline(0.0, color=GRID, linewidth=1.0, zorder=0)
+    if names is not None and len(names) == n:
+        ticks = [rf"${v}$" for v in names]
+    else:
+        ticks = [rf"$z_{{{i}}}$" for i in j] if n <= 10 else [str(i) for i in j]
+    ax.set_xticks(j, ticks)
+    ax.tick_params(axis="x", length=0)
+    if label:
+        ax.set_title(label, fontsize="small", color=MUTED, loc="left", pad=4)
+    bars = ax.bar(j, s.z[0], width=0.62, color=SKY, edgecolor=BLUE, linewidth=1.0, zorder=2,
+                  label=r"$\mathbf{z}_k$")
+    ax.plot(j, z_true, "D", color=VERMILION, markersize=7, markeredgecolor="white", markeredgewidth=1.2,
+            zorder=3, label=r"$\mathbf{z}_{\mathrm{true}}$")
+    # the legend gets a line of its own above the panel title, right-aligned (a long title and the
+    # legend never share a line)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower right", bbox_to_anchor=(rect[0] + rect[2], rect[1] + rect[3] + 0.04),
+               bbox_transform=fig.transFigure, ncol=2, fontsize="x-small", handlelength=1.0, borderaxespad=0.0,
+               columnspacing=1.2, frameon=False)
+
+    def update(i):
+        z = _lerp(s.z, i)
+        for b, v in zip(bars, z):
+            b.set_height(v)
+
+    return update
+
+
 def _title(fig, run, certified: bool):
-    prob = {"ode": r"parameter identification in a 1-D boundary-value problem",
-            "laplace": r"boundary control of the 2-D Laplace equation"}[run.problem]
-    fig.text(0.04, 0.95, r"\textbf{SimOpt} $\cdot$ " + prob, fontsize=23, color=INK, va="top")
-    sub = rf"{run.method.upper()} with ARTEA"
+    fig.text(0.04, 0.95, r"\textbf{SimOpt} $\cdot$ " + run.title, fontsize=23, color=INK, va="top")
+    sub = rf"{run.method.upper()} with ARTEA" if run.method != "gd" else "GD (exact gradients)"
     if certified:
         sub += r" and certified $\gamma$ (H.12 at every iteration)"
-    sub += rf" $\cdot$ $M = {run.M}$"
+    elif run.method != "gd":
+        sub += r" and calibrated $\gamma$"
+    if run.size_label:
+        sub += rf" $\cdot$ ${run.size_label}$"
     fig.text(0.04, 0.885, sub, fontsize=15, color=MUTED, va="top")
 
 
@@ -229,7 +272,15 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
     fig = plt.figure(figsize=(size[0] / dpi, size[1] / dpi), dpi=dpi)
     frames = int(round(seconds * fps))
     idx = np.concatenate([timeline(s, frames), np.full(int(round(hold * fps)), len(s.k) - 1.0)])
-    history = _history_axes(fig, [0.70, 0.50, 0.27, 0.32], [0.70, 0.14, 0.27, 0.32], s, tol)
+    z_true = run.z_true
+    if z_true is not None and len(z_true) == s.z.shape[1]:  # three panels: z, gradient norm, objective
+        names = run.description.get("z_names")
+        names = json.loads(names) if isinstance(names, str) else names
+        z_panel = _z_axes(fig, [0.70, 0.60, 0.27, 0.17], s, z_true, run.description.get("z_label", ""), names)
+        history = _history_axes(fig, [0.70, 0.36, 0.27, 0.18], [0.70, 0.14, 0.27, 0.18], s, tol)
+    else:
+        z_panel = None
+        history = _history_axes(fig, [0.70, 0.50, 0.27, 0.32], [0.70, 0.14, 0.27, 0.32], s, tol)
     _title(fig, run, run.record.get("tolerance_controller", "").startswith("certified"))
     hud = _Hud(fig)
 
@@ -263,6 +314,60 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
                     g.set_data(x, trail[-1 - lag])
             segs = [[(xi, ti), (xi, u[j])] for xi, ti, j in zip(m["x"], m["target"], mi)]
             stems.set_segments(segs)
+    elif run.description.get("field_layout") == "curves":  # --------- 1-D, one curve per column
+        # several experiments of one problem: s.u is (n, cols, rows), measurement index = col * rows + row
+        ax = fig.add_axes([0.07, 0.17, 0.56, 0.63])
+        x = s.x[:s.rows]
+        mx, mt = m["x"].to_numpy(), m["target"].to_numpy()
+        mc = m["index"].to_numpy() // s.rows
+        mr = m["index"].to_numpy() % s.rows
+        lo, hi = min(s.u.min(), mt.min()), max(s.u.max(), mt.max())
+        pad = 0.06 * (hi - lo)
+        ax.set_xlim(x[0], x[-1])
+        ax.set_ylim(lo - pad, hi + pad)
+        ax.set_xlabel("$x$")
+        ax.set_ylabel(r"$u_e(x; \mathbf{z}_k)$")
+        bcs = run.description.get("boundary")
+        bcs = json.loads(bcs) if isinstance(bcs, str) else bcs
+        lines = []
+        for c in range(s.cols):
+            col = CURVES[c % len(CURVES)]
+            ax.plot(x, s.u[0, c], color=col, linewidth=1.1, linestyle=(0, (4, 3)), alpha=0.55, zorder=1,
+                    label=r"initial states $u_e(x; \mathbf{z}_0)$" if c == 0 else None)
+            lines.append(ax.plot([], [], color=col, linewidth=3.0, zorder=4,
+                                 label=r"states $u_e(x; \mathbf{z}_k)$" if c == 0 else None)[0])
+        stems = ax.vlines(mx, mt, mt, color=VERMILION, linewidth=1.4, alpha=0.8, zorder=3)
+        ax.plot(mx, mt, "o", color=VERMILION, markersize=8, markeredgecolor="white", markeredgewidth=1.5,
+                label=r"measurements $u^*_{e,i}$", zorder=5)
+        leg = ax.legend(loc="upper left", ncol=3, bbox_to_anchor=(0.0, 1.08), handlelength=1.6)
+        for h in leg.legend_handles[:2]:
+            h.set_color(INK)
+        # which experiment is which: a key of its own, placed where it covers the fewest curve points
+        # and measurements over the whole run (the first and last states and the data)
+        ax.add_artist(leg)
+        hs = [plt.Line2D([], [], color=CURVES[c % len(CURVES)], linewidth=3.0) for c in range(s.cols)]
+        labs = [rf"$e = {c + 1}$" + (rf": $u(0) = {bcs[c][0]:g},\ u(1) = {bcs[c][1]:g}$" if bcs is not None else "")
+                for c in range(s.cols)]
+        pts = np.concatenate([np.column_stack([np.tile(x, 2 * s.cols), np.concatenate([s.u[0].ravel(), s.u[-1].ravel()])]),
+                              np.column_stack([mx, mt])])
+        best = None
+        for loc in ("upper center", "lower left", "lower right", "upper right", "lower center", "center"):
+            key = ax.legend(hs, labs, loc=loc, fontsize="small", handlelength=1.6, framealpha=0.9,
+                            edgecolor="none", borderaxespad=0.8)
+            fig.canvas.draw()
+            bb = key.get_window_extent().transformed(ax.transData.inverted())
+            inside = int(np.sum((pts[:, 0] >= bb.x0) & (pts[:, 0] <= bb.x1) & (pts[:, 1] >= bb.y0) & (pts[:, 1] <= bb.y1)))
+            key.remove()
+            if best is None or inside < best[0]:
+                best = (inside, loc)
+        ax.legend(hs, labs, loc=best[1], fontsize="small", handlelength=1.6, framealpha=0.9, edgecolor="none",
+                  borderaxespad=0.8)
+
+        def draw(i):
+            U = _lerp(s.u, i)
+            for c, ln in enumerate(lines):
+                ln.set_data(x, U[c])
+            stems.set_segments([[(a, t), (a, U[c, r])] for a, t, c, r in zip(mx, mt, mc, mr)])
     else:  # ------------------------------------------------------------------- 2-D surface
         from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
         ax = fig.add_axes([0.0, 0.06, 0.68, 0.82], projection="3d", computed_zorder=False)
@@ -332,6 +437,8 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
                 writer.grab_frame()
                 continue
             draw(i)
+            if z_panel is not None:
+                z_panel(i)
             k, g, F = history(i)
             hud.set(k, g, F, _loglerp(np.maximum(s.elapsed, 1e-6), i))
             writer.grab_frame()

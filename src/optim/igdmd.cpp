@@ -65,6 +65,21 @@ RunSummary Igdmd::run(const Vec& z0) {
     RunSummary sum;
     step_.update(0, z0);
     sum.stepInitial = step_(0);
+    auto finish = [&](int k, double g) {
+        sum.converged = sum.reason == StopReason::Converged;
+        sum.iterations = k + 1;
+        sum.z = z;
+        sum.objective = oracle_.objective(z);
+        sum.gradNorm = g;
+        sum.seconds = sw.seconds();
+        sum.cpuSeconds = cpuSeconds() - cpu0;
+        sum.fallbacks = dir_->fallbacks();
+        sum.stepFinal = step_(k);
+        sum.lipschitzInitial = step_.lipschitzInitial;
+        sum.lipschitzFinal = step_.lipschitz;
+        if (publish) bus_->publish(sum);
+        return sum;
+    };
 
     for (int k = 0;; ++k) {
         oracle_.evaluateInto({z, k, gPrev, zeta}, o);
@@ -103,19 +118,7 @@ RunSummary Igdmd::run(const Vec& z0) {
                 ev.oracle = &o;
                 bus_->publish(ev);
             }
-            sum.converged = sum.reason == StopReason::Converged;
-            sum.iterations = k + 1;
-            sum.z = z;
-            sum.objective = oracle_.objective(z);
-            sum.gradNorm = g;
-            sum.seconds = sw.seconds();
-            sum.cpuSeconds = cpuSeconds() - cpu0;
-            sum.fallbacks = dir_->fallbacks();
-            sum.stepFinal = step_(k);
-            sum.lipschitzInitial = step_.lipschitzInitial;
-            sum.lipschitzFinal = step_.lipschitz;
-            if (publish) bus_->publish(sum);
-            return sum;
+            return finish(k, g);
         }
 
         // ---- (s, y) pair of the step actually taken, then the new direction (H.8 enforced) ----
@@ -141,6 +144,10 @@ RunSummary Igdmd::run(const Vec& z0) {
             ev.elapsed = elapsed;
             ev.oracle = &o;
             bus_->publish(ev);
+            if (bus_->stopRequested()) {  // a sink (e.g. a user callback) ends the run at z_k
+                sum.reason = StopReason::UserRequested;
+                return finish(k, g);
+            }
         }
         zOld = z;
         gOld = o.grad;

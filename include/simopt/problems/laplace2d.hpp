@@ -19,7 +19,7 @@
 
 namespace simopt::problems {
 
-class Laplace2D final : public Problem {
+class Laplace2D {
 public:
     enum class AlphaRange {
         Thesis,  ///< eq. (2.106) on [mu_1, mu_M] (Obs. 2.15)
@@ -48,30 +48,49 @@ public:
         double precondOmega = -1.0;           ///< > 0 overrides the rule
     };
 
+    /// Everything a solve mutates (the problem itself is immutable and reentrant).
+    struct State {
+        State(int M, int P)
+            : U(static_cast<std::size_t>(P) * P, 0.0),
+              F(static_cast<std::size_t>(P) * P, 0.0),
+              psi(static_cast<std::size_t>(M) * P, 0.0),
+              b(static_cast<std::size_t>(M) * P, 0.0),
+              dEdge(P, 0.0),
+              zeros(P, 0.0) {}
+        Vec U;      ///< state, column-major P x P, column index = x index
+        Vec F;      ///< AF1 intermediate field
+        Vec psi;    ///< adjoint on the interior columns (all P rows of each)
+        Vec b;      ///< adjoint right-hand side on the interior columns
+        Vec dEdge;  ///< dF/du on the x = 1 column
+        Vec zeros;  ///< neighbour of the first/last block
+        linalg::GmresWorkspace gmres;
+        bool hasState = false, hasAdjoint = false;
+    };
+
     explicit Laplace2D(Options opt);
 
-    std::string name() const override { return "laplace"; }
-    std::size_t designDim() const override { return static_cast<std::size_t>(opt_.degree + 1); }
-    std::size_t stateDim() const override { return static_cast<std::size_t>(P_) * P_; }
-    std::unique_ptr<Workspace> makeWorkspace() const override;
+    std::string name() const { return "laplace"; }
+    std::size_t designDim() const { return static_cast<std::size_t>(opt_.degree + 1); }
+    std::size_t stateDim() const { return static_cast<std::size_t>(P_) * P_; }
+    State makeState() const;
 
-    SolveReport solveState(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
-    SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
-    void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const override;
-    double objective(const Vec& z, const Workspace& ws) const override;
+    SolveReport solveState(const Vec& z, const SolveControl& ctl, State& ws) const;
+    SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, State& ws) const;
+    void gradient(const Vec& z, const State& ws, Vec& grad) const;
+    double objective(const Vec& z, const State& ws) const;
     /// u is linear in the boundary coefficients z and F is a least-squares misfit: F is quadratic.
-    bool constantHessian() const override { return true; }
+    bool constantHessian() const { return true; }
     /// Sharp constants of ||g~ - grad F|| <= dR ||R|| + dPsi ||r_psi||: the gradient error is
     /// linear in the residuals, e = H R - G r_psi, and dR = ||H||_2, dPsi = ||G||_2 (independent
     /// of z; computed once, exactly, by a sine-transform solver).
-    std::optional<ErrorConstants> errorConstants(const Vec&) const override { return errorConstants_; }
-    bool providesErrorConstants() const override { return true; }
-    void resetWarmStart(Workspace& ws, Equation eq) const override;
-    using Problem::resetWarmStart;
+    std::optional<ErrorConstants> errorConstants(const Vec&) const { return errorConstants_; }
+    void resetWarmStart(State& ws, Equation eq) const;
 
-    Field stateField(const Workspace& ws) const override;
-    Measurements measurements() const override;
-    std::vector<std::pair<std::string, std::string>> describe() const override;
+    Field stateField(const State& ws) const;
+    Measurements measurements() const;
+    std::vector<std::pair<std::string, std::string>> describe() const;
+    /// Constant step of the thesis runs (Sec. 7.1): inversely proportional to the measurements.
+    double suggestedStep() const { return 3.5 / (static_cast<double>(I_.size()) - 2.0); }
 
     /// Series solution of (2.49) for boundary data f(y; z) (Fourier sine coefficients in closed form).
     static double analyticalSolution(const Vec& z, double x, double y);

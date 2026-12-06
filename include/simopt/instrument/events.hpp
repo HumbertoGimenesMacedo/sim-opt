@@ -22,7 +22,7 @@ struct IterationEvent {
     const oracle::OracleResult* oracle = nullptr;
 };
 
-enum class StopReason { Converged, MaxIterations, MaxTime, Diverged, SolverFailure, NotCertified };
+enum class StopReason { Converged, MaxIterations, MaxTime, Diverged, SolverFailure, NotCertified, UserRequested };
 
 inline const char* toString(StopReason r) {
     switch (r) {
@@ -32,6 +32,7 @@ inline const char* toString(StopReason r) {
         case StopReason::Diverged: return "diverged";
         case StopReason::SolverFailure: return "solver_failure";
         case StopReason::NotCertified: return "not_certified";
+        case StopReason::UserRequested: return "user_requested";
     }
     return "?";
 }
@@ -60,6 +61,9 @@ public:
     virtual bool wantsIteration(int /*k*/) const { return true; }
     virtual void onIteration(const IterationEvent&) {}
     virtual void onFinish(const RunSummary&) {}
+    /// Asked after each published iteration: true ends the run at that iterate
+    /// (StopReason::UserRequested), before the step is taken.
+    virtual bool stopRequested() const { return false; }
 };
 
 class EventBus {
@@ -73,6 +77,11 @@ public:
     }
     void publish(const IterationEvent& e) const {
         for (auto* s : sinks_) s->onIteration(e);
+    }
+    bool stopRequested() const {
+        for (auto* s : sinks_)
+            if (s->stopRequested()) return true;
+        return false;
     }
     void publish(const RunSummary& r) const {
         for (auto* s : sinks_) s->onFinish(r);

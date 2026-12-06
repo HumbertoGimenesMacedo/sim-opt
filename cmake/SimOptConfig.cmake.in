@@ -1,0 +1,8 @@
+# CMake package of SimOpt:
+#
+#   find_package(SimOpt 3 REQUIRED)
+#   target_link_libraries(my_target PRIVATE SimOpt::core)
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/SimOptTargets.cmake")
+check_required_components(SimOpt)

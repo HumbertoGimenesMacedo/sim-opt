@@ -8,10 +8,78 @@ namespace simopt::app {
 
 // ------------------------------------------------------------------------------------ presets
 
+namespace {
+
+std::vector<ProblemType>& registry() {
+    static std::vector<ProblemType> r;
+    return r;
+}
+
+/// recommended preset of a registered problem type: the generic library defaults
+json registeredDefaults(const ProblemType& t, const std::string& preset, const std::string& method) {
+    require(preset == "recommended", "problem type '" + t.name +
+                                         "' has only the 'recommended' preset (the thesis preset is defined for ode and laplace)");
+    json c;
+    c["schema_version"] = 1;
+    c["preset"] = preset;
+    c["method"] = method;
+    c["problem"] = t.defaults;
+    c["z0"] = t.z0;
+    if (method == "gd") {
+        c["oracle"] = {{"type", "fixed_tolerance"}, {"tau_R", 1e-9}, {"tau_psi", 1e-9}};
+    } else {
+        json gamma = t.certified ? json{{"type", "certified"}, {"zeta_safety", 0.2}, {"cost_split", "work"}, {"max_inflation", 0.3}}
+                                 : json{{"type", "calibrated"}, {"zeta_safety", 0.2}};
+        c["oracle"] = {{"type", "artea"},           {"gamma", gamma},         {"rho_R", 0.5},
+                       {"rho_psi", 0.1},            {"floor_R", 1e-9},        {"floor_psi", 1e-9},
+                       {"ceil_R", "initial"},       {"ceil_psi", "initial"},  {"max_state_tries", 20},
+                       {"max_adjoint_tries", 20}};
+    }
+    json h8 = {{"c1p", method == "ibfgs" ? 0.8 : 1.0}, {"c2p", 1.0}, {"length", "normalize"}, {"test", "after"}, {"c3", 0.0}};
+    if (method == "ibfgs")
+        c["direction"] = {{"type", "bfgs"}, {"curvature", "skip_if_not_positive"}, {"kappa", 2.0}, {"h0", "identity"},
+                          {"reset_after_fallbacks", 30}, {"h8", h8}};
+    else
+        c["direction"] = {{"type", "steepest_descent"}, {"h8", h8}};
+    c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
+    c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
+                 {"divergence_factor", 100.0}, {"stop_if_not_certified", false}};
+    c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
+                   {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
+    return c;
+}
+
+}  // namespace
+
+void registerProblem(ProblemType type) {
+    require(type.name != "ode" && type.name != "laplace" && !findProblemType(type.name),
+            "problem type '" + type.name + "' is already registered");
+    require(static_cast<bool>(type.make), "problem type '" + type.name + "': no factory");
+    type.defaults["type"] = type.name;
+    registry().push_back(std::move(type));
+}
+
+const ProblemType* findProblemType(const std::string& name) {
+    for (const auto& t : registry())
+        if (t.name == name) return &t;
+    return nullptr;
+}
+
+std::vector<std::string> problemTypeNames() {
+    std::vector<std::string> n = {"ode", "laplace"};
+    for (const auto& t : registry()) n.push_back(t.name);
+    return n;
+}
+
 json presetDefaults(const std::string& preset, const std::string& problem, const std::string& method) {
     require(preset == "thesis" || preset == "recommended", "preset must be 'thesis' or 'recommended'");
-    require(problem == "ode" || problem == "laplace", "problem.type must be 'ode' or 'laplace'");
     require(method == "gd" || method == "igd" || method == "ibfgs", "method must be gd | igd | ibfgs");
+    if (const ProblemType* t = findProblemType(problem)) return registeredDefaults(*t, preset, method);
+    if (problem != "ode" && problem != "laplace") {
+        std::string names;
+        for (const auto& n : problemTypeNames()) names += (names.empty() ? "" : " | ") + n;
+        throw ConfigError("unknown problem.type '" + problem + "' (" + names + ")");
+    }
     const bool thesis = preset == "thesis";
     json c;
     c["schema_version"] = 1;

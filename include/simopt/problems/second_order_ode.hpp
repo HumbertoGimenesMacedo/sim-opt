@@ -8,11 +8,13 @@
 #pragma once
 
 #include "simopt/linalg/sor.hpp"
+#include <limits>
+
 #include "simopt/problems/problem.hpp"
 
 namespace simopt::problems {
 
-class SecondOrderOde final : public Problem {
+class SecondOrderOde {
 public:
     enum class OmegaFormula {
         Thesis,  ///< eq. (2.48): rho_J = 2 sqrt(a c) cos(pi/(M+1)) / |b|
@@ -33,28 +35,43 @@ public:
         linalg::SorSafeguards sor{};
     };
 
+    /// Everything a solve mutates (the problem itself is immutable and reentrant).
+    struct State {
+        explicit State(int P) : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0) {}
+        Vec u;        ///< state (with Dirichlet values)
+        Vec y;        ///< interior adjoint psi_1..psi_M, y[0] = y[M+1] = 0
+        Vec f;        ///< state right-hand side p(x_j)
+        Vec d;        ///< adjoint right-hand side dF/du (interior)
+        Vec c;        ///< SOR correction scratch
+        double psiLeft = 0.0, psiRight = 0.0;  ///< adjoint at the Dirichlet rows
+        /// SOR relaxation of the last (z0, z1, z2): ARTEA solves the state and the adjoint, often
+        /// several times, at the same z, and omega (eq. 2.48) needs a square root
+        double omega = 1.0, oz0 = std::numeric_limits<double>::quiet_NaN(), oz1 = oz0, oz2 = oz0;
+        bool hasState = false, hasAdjoint = false;
+    };
+
     explicit SecondOrderOde(Options opt);
 
-    std::string name() const override { return "ode"; }
-    std::size_t designDim() const override { return 8; }
-    std::size_t stateDim() const override { return static_cast<std::size_t>(P_); }
-    std::unique_ptr<Workspace> makeWorkspace() const override;
+    std::string name() const { return "ode"; }
+    std::size_t designDim() const { return 8; }
+    std::size_t stateDim() const { return static_cast<std::size_t>(P_); }
+    State makeState() const;
 
-    SolveReport solveState(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
-    SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& ws) const override;
-    void reducedGradient(const Vec& z, const Workspace& ws, Vec& grad) const override;
+    SolveReport solveState(const Vec& z, const SolveControl& ctl, State& ws) const;
+    SolveReport solveAdjoint(const Vec& z, const SolveControl& ctl, State& ws) const;
+    void gradient(const Vec& z, const State& ws, Vec& grad) const;
     /// Constants of ||g~ - grad F(z)|| <= dR ||R|| + dPsi ||r|| + q ||R|| (2a ||R|| + ||r||) at z:
     /// exact state and adjoint by Thomas (O(M), only for the constants), the 8 x M maps of the
     /// linearized error, their spectral norms, and a = ||A(z)^-1||_2 for the quadratic term.
-    std::optional<ErrorConstants> errorConstants(const Vec& z) const override;
-    bool providesErrorConstants() const override { return true; }
-    double objective(const Vec& z, const Workspace& ws) const override;
-    void resetWarmStart(Workspace& ws, Equation eq) const override;
-    using Problem::resetWarmStart;
+    std::optional<ErrorConstants> errorConstants(const Vec& z) const;
+    double objective(const Vec& z, const State& ws) const;
+    void resetWarmStart(State& ws, Equation eq) const;
 
-    Field stateField(const Workspace& ws) const override;
-    Measurements measurements() const override;
-    std::vector<std::pair<std::string, std::string>> describe() const override;
+    Field stateField(const State& ws) const;
+    Measurements measurements() const;
+    std::vector<std::pair<std::string, std::string>> describe() const;
+    /// Constant step of the thesis runs (Sec. 7.1): inversely proportional to the measurements.
+    double suggestedStep() const { return 1.15 / static_cast<double>(opt_.nP); }
 
     /// Closed-form solution of the BVP (thesis, App. A.1); requires z1^2 - 4 z0 z2 >= 0.
     static double analyticalSolution(const Vec& z, double x);
@@ -64,7 +81,7 @@ public:
 
 private:
     /// relaxation(z), cached in the workspace for repeated solves at the same z
-    double cachedRelaxation(const Vec& z, Workspace& w) const;
+    double cachedRelaxation(const Vec& z, State& ws) const;
     struct Coeffs {
         double a, b, c;  // sub, diag, super of T_M(a, b, c), eq. (2.33)
     };

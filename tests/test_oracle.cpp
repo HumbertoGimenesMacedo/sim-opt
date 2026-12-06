@@ -11,22 +11,24 @@
 #include "simopt/oracle/certified_gamma.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
+#include "simopt/reduced_problem.hpp"
 
 using namespace simopt;
 using namespace simopt::oracle;
 using Catch::Approx;
 
 namespace {
-problems::SecondOrderOde smallOde(int M = 32) {
+std::shared_ptr<const problems::Problem> smallOde(int M = 32) {
     problems::SecondOrderOde::Options o;
     o.M = M;
-    return problems::SecondOrderOde(o);
+    return makeProblem(problems::SecondOrderOde(o));
 }
 const Vec kZ0 = {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2};
 }  // namespace
 
 TEST_CASE("ARTEA: a certified gradient satisfies the acceptance tests of Alg. 7", "[oracle]") {
-    auto p = smallOde();
+    const auto pp = smallOde();
+    const auto& p = *pp;
     ArteaParams prm;
     ArteaOracle o(p, std::make_unique<FixedGamma>(1e-3, 1e-3), prm);
     const auto r = o.evaluate({kZ0, 0, kNaN, 1e-3});
@@ -43,7 +45,8 @@ TEST_CASE("ARTEA: H.12 holds when gamma <= zeta/(2D)", "[oracle][theory]") {
     // Measure D_R, D_psi with the calibrating controller, then run ARTEA with the admissible
     // gamma and compare with a tight reference gradient: ||g~ - grad F|| <= zeta ||grad F||.
     for (int M : {32, 64}) {
-        auto p = smallOde(M);
+        const auto pp = smallOde(M);
+        const auto& p = *pp;
         CalibratedGamma::Options co;
         co.costSplit = "equal";
         ArteaOracle o(p, std::make_unique<CalibratedGamma>(co), ArteaParams{});
@@ -57,7 +60,8 @@ TEST_CASE("ARTEA: H.12 holds when gamma <= zeta/(2D)", "[oracle][theory]") {
 }
 
 TEST_CASE("ARTEA: floor stops pointless retries and reports not certified", "[oracle]") {
-    auto p = smallOde();
+    const auto pp = smallOde();
+    const auto& p = *pp;
     ArteaParams prm;
     prm.floorR = prm.floorPsi = 1e-2;  // floor far above gamma g: tests can never pass
     ArteaOracle o(p, std::make_unique<FixedGamma>(1e-9, 1e-9), prm);
@@ -69,7 +73,8 @@ TEST_CASE("ARTEA: floor stops pointless retries and reports not certified", "[or
 }
 
 TEST_CASE("ARTEA: the adjoint counter restarts for every new state (Alg. 7, line 14)", "[oracle]") {
-    auto p = smallOde();
+    const auto pp = smallOde();
+    const auto& p = *pp;
     ArteaParams prm;
     prm.maxStateTries = 3;
     prm.maxAdjointTries = 2;
@@ -85,7 +90,8 @@ TEST_CASE("ARTEA: the adjoint counter restarts for every new state (Alg. 7, line
 TEST_CASE("Fixed-tolerance oracle solves once per equation", "[oracle]") {
     problems::Laplace2D::Options lo;
     lo.M = 12;
-    problems::Laplace2D p(lo);
+    const auto pp = makeProblem(problems::Laplace2D(lo));
+    const auto& p = *pp;
     FixedToleranceOracle o(p, 1e-9, 1e-9);
     const auto r = o.evaluate({Vec{0.5, 1.0, 0.25}, 0, kNaN, 0.0});
     CHECK(r.certified);
@@ -98,7 +104,8 @@ TEST_CASE("Fixed-tolerance oracle solves once per equation", "[oracle]") {
 TEST_CASE("Laplace error constants bound the gradient error for any residuals", "[oracle][theory]") {
     problems::Laplace2D::Options lo;
     lo.M = 20;
-    problems::Laplace2D p(lo);
+    const auto pp = makeProblem(problems::Laplace2D(lo));
+    const auto& p = *pp;
     const auto c = p.errorConstants({});
     REQUIRE(c.has_value());
     CHECK_FALSE(c->dependsOnZ);
@@ -128,7 +135,8 @@ TEST_CASE("Laplace error constants bound the gradient error for any residuals", 
 TEST_CASE("Certified gamma: H.12 holds at every iteration (Laplace)", "[oracle][theory]") {
     problems::Laplace2D::Options lo;
     lo.M = 16;
-    problems::Laplace2D p(lo);
+    const auto pp = makeProblem(problems::Laplace2D(lo));
+    const auto& p = *pp;
     CertifiedGamma::Options co;
     co.safety = 1.0 - 1e-9;  // zeta = req.zeta
     ArteaOracle o(p, std::make_unique<CertifiedGamma>(p, co), ArteaParams{});
@@ -152,7 +160,8 @@ TEST_CASE("Certified gamma: H.12 holds at every iteration (Laplace)", "[oracle][
 }
 
 TEST_CASE("ODE error constants bound the gradient error for any residuals", "[oracle][theory]") {
-    auto p = smallOde(24);
+    const auto pp = smallOde(24);
+    const auto& p = *pp;
     const auto c = p.errorConstants(kZ0);
     REQUIRE(c.has_value());
     const auto ref = referenceGradient(p, kZ0, 1e-12);
@@ -181,7 +190,8 @@ TEST_CASE("ODE error constants bound the gradient error for any residuals", "[or
 }
 
 TEST_CASE("ODE perturbation bounds hold at points near the anchor", "[oracle][theory]") {
-    auto p = smallOde(24);
+    const auto pp = smallOde(24);
+    const auto& p = *pp;
     const auto c = p.errorConstants(kZ0);
     REQUIRE(c.has_value());
     REQUIRE(c->near);
@@ -221,7 +231,8 @@ TEST_CASE("ODE perturbation bounds hold at points near the anchor", "[oracle][th
 }
 
 TEST_CASE("Certified gamma: H.12 holds at every iteration (ODE)", "[oracle][theory]") {
-    auto p = smallOde(16);
+    const auto pp = smallOde(16);
+    const auto& p = *pp;
     CertifiedGamma::Options co;
     co.safety = 1.0 - 1e-9;
     auto ctlr = std::make_unique<CertifiedGamma>(p, co);
@@ -264,9 +275,9 @@ TEST_CASE("Certified gamma with the work split is deterministic", "[oracle]") {
         return z;
     };
     auto ode = smallOde(16);
-    CHECK(run(ode, kZ0, 0.04) == run(ode, kZ0, 0.04));
+    CHECK(run(*ode, kZ0, 0.04) == run(*ode, kZ0, 0.04));
     problems::Laplace2D::Options lo;
     lo.M = 16;
-    problems::Laplace2D lap(lo);
-    CHECK(run(lap, {0.5, 1.0, 0.25}, 0.02) == run(lap, {0.5, 1.0, 0.25}, 0.02));
+    const auto lap = makeProblem(problems::Laplace2D(lo));
+    CHECK(run(*lap, {0.5, 1.0, 0.25}, 0.02) == run(*lap, {0.5, 1.0, 0.25}, 0.02));
 }

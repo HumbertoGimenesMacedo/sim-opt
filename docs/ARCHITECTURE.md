@@ -632,7 +632,7 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
   de arco e log k com suavização, zoom suave no Laplace) e `experiments/gallery.py`, que
   regenera todas as figuras de `docs/figures` e os vídeos de `docs/media`.
 * Divergências do plano, como está no código:
-  * Padrão C++17 (não C++20); núcleo numérico sem dependências; `nlohmann_json` só na camada de
+  * Padrão C++23 (desde a versão 3; a 2.0.0 usava C++17); núcleo numérico sem dependências; `nlohmann_json` só na camada de
     aplicação; Catch2 v3 nos testes (ambos achados no sistema ou baixados pelo CMake).
   * Saída em JSON + CSV (`run.json`, `iterations.csv`, `measurements.csv`, `field_*.csv`,
     `snapshots.csv`), escrita fora do relógio da otimização; não há Parquet/HDF5 nem `fields/*.bin`.

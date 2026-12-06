@@ -21,15 +21,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc,   cxx: g++,     build: Release, sanitize: "OFF" }
-          - { compiler: clang, cxx: clang++, build: Release, sanitize: "OFF" }
-          - { compiler: gcc,   cxx: g++,     build: Debug,   sanitize: "ON"  }
+          - { compiler: gcc,   cxx: g++-14,     build: Release, sanitize: "OFF" }
+          - { compiler: clang, cxx: clang++-18, build: Release, sanitize: "OFF" }
+          - { compiler: gcc,   cxx: g++-14,     build: Debug,   sanitize: "ON"  }
     steps:
       - uses: actions/checkout@v7
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build nlohmann-json3-dev ffmpeg
+          # C++23: GCC 14 (Ubuntu 24.04 defaults to 13); Clang 18 uses the libstdc++ of GCC 14
+          sudo apt-get install -y --no-install-recommends g++-14 clang-18 ninja-build nlohmann-json3-dev ffmpeg
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
@@ -41,6 +42,13 @@ jobs:
         run: cmake --build build -j 4
       - name: C++ tests
         run: ctest --test-dir build --output-on-failure -j 4
+      - name: Library package (install, then build the examples as an outside project)
+        if: matrix.build == 'Release'
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/simopt"
+          cmake -S examples -B build-examples -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/simopt"
+          cmake --build build-examples
+          build-examples/simopt_example_quickstart
       - name: Python setup
         if: matrix.build == 'Release'
         uses: actions/setup-python@v7

@@ -52,16 +52,16 @@ int main(int argc, char** argv) {
         SecondOrderOde::Options o;
         o.M = M;
         SecondOrderOde p(o);
-        auto ws = p.makeWorkspace();
+        auto ws = p.makeState();
         const Vec z = o.zRef;
         print("ODE state   (SOR, cold)", M, M, timeIt([&] {
-                  p.resetWarmStart(*ws, Equation::State);
-                  return p.solveState(z, ctl, *ws);
+                  p.resetWarmStart(ws, Equation::State);
+                  return p.solveState(z, ctl, ws);
               }, budget));
-        p.solveState(z, ctl, *ws);
+        p.solveState(z, ctl, ws);
         print("ODE adjoint (SOR, cold)", M, M, timeIt([&] {
-                  p.resetWarmStart(*ws, Equation::Adjoint);
-                  return p.solveAdjoint(z, ctl, *ws);
+                  p.resetWarmStart(ws, Equation::Adjoint);
+                  return p.solveAdjoint(z, ctl, ws);
               }, budget));
     }
     for (int M : {32, 64, 128}) {
@@ -70,10 +70,10 @@ int main(int argc, char** argv) {
         const Vec z = {0.5, 1.0, 0.25};
         {
             Laplace2D p(o);
-            auto ws = p.makeWorkspace();
+            auto ws = p.makeState();
             print("Laplace state (AF1, cold)", M, double(M) * M, timeIt([&] {
-                      p.resetWarmStart(*ws, Equation::State);
-                      return p.solveState(z, ctl, *ws);
+                      p.resetWarmStart(ws, Equation::State);
+                      return p.solveState(z, ctl, ws);
                   }, budget));
         }
         for (int m : {2, 3, 4, 6, 8})
@@ -82,13 +82,13 @@ int main(int argc, char** argv) {
                 o.restart.m = m;
                 o.restart.reorth = ro;
                 Laplace2D p(o);
-                auto ws = p.makeWorkspace();
-                p.solveState(z, ctl, *ws);
+                auto ws = p.makeState();
+                p.solveState(z, ctl, ws);
                 const std::string name = "Laplace adjoint GMRES(" + std::to_string(m) + ") " +
                                          (ro == linalg::GmresRestart::Reorth::Always ? "MGS2" : "DGKS");
                 print(name.c_str(), M, double(M) * (M + 2), timeIt([&] {
-                          p.resetWarmStart(*ws, Equation::Adjoint);
-                          return p.solveAdjoint(z, ctl, *ws);
+                          p.resetWarmStart(ws, Equation::Adjoint);
+                          return p.solveAdjoint(z, ctl, ws);
                       }, budget));
             }
     }

@@ -7,37 +7,17 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <sstream>
+#include <format>
+#include <iterator>
 
 namespace simopt::problems {
 
 namespace {
 
-struct OdeWorkspace final : Workspace {
-    explicit OdeWorkspace(int P) : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0) {}
-    Vec u;        ///< state (with Dirichlet values)
-    Vec y;        ///< interior adjoint psi_1..psi_M, y[0] = y[M+1] = 0
-    Vec f;        ///< state right-hand side p(x_j)
-    Vec d;        ///< adjoint right-hand side dF/du (interior)
-    Vec c;        ///< SOR correction scratch
-    double psiLeft = 0.0, psiRight = 0.0;  ///< adjoint at the Dirichlet rows
-    /// SOR relaxation of the last (z0, z1, z2): ARTEA solves the state and the adjoint, often
-    /// several times, at the same z, and omega (eq. 2.48) needs a square root
-    double omega = 1.0, oz0 = std::numeric_limits<double>::quiet_NaN(), oz1 = oz0, oz2 = oz0;
-    bool hasState = false, hasAdjoint = false;
-};
-
-OdeWorkspace& cast(Workspace& w) { return static_cast<OdeWorkspace&>(w); }
-
-const OdeWorkspace& cast(const Workspace& w) { return static_cast<const OdeWorkspace&>(w); }
-
 std::string fmtVec(const Vec& v) {
-    std::ostringstream os;
-    os.precision(17);
-    os << '[';
-    for (std::size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << v[i];
-    os << ']';
-    return os.str();
+    std::string s = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) std::format_to(std::back_inserter(s), "{}{:.17g}", i ? "," : "", v[i]);
+    return s + ']';
 }
 
 }  // namespace
@@ -71,9 +51,7 @@ SecondOrderOde::SecondOrderOde(Options opt) : opt_(std::move(opt)) {
     for (int idx : I_) uStar_.push_back(analyticalSolution(opt_.zRef, x_[idx]));
 }
 
-std::unique_ptr<Workspace> SecondOrderOde::makeWorkspace() const {
-    return std::make_unique<OdeWorkspace>(P_);
-}
+SecondOrderOde::State SecondOrderOde::makeState() const { return State(P_); }
 
 SecondOrderOde::Coeffs SecondOrderOde::coeffs(const Vec& z) const {
     const double a = z[0] * invDx2_;
@@ -81,8 +59,7 @@ SecondOrderOde::Coeffs SecondOrderOde::coeffs(const Vec& z) const {
     return {a - b, z[2] - 2.0 * a, a + b};
 }
 
-double SecondOrderOde::cachedRelaxation(const Vec& z, Workspace& w) const {
-    auto& ws = cast(w);
+double SecondOrderOde::cachedRelaxation(const Vec& z, State& ws) const {
     if (z[0] != ws.oz0 || z[1] != ws.oz1 || z[2] != ws.oz2) {
         ws.omega = relaxation(z);
         ws.oz0 = z[0];
@@ -105,8 +82,7 @@ double SecondOrderOde::relaxation(const Vec& z) const {
     return 2.0 / (1.0 + std::sqrt(1.0 - rho2));
 }
 
-SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, Workspace& w) const {
-    auto& ws = cast(w);
+SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, State& ws) const {
     Vec& u = ws.u;
     const InitialGuess g = (ws.hasState || opt_.stateGuess != InitialGuess::Previous)
                                ? opt_.stateGuess
@@ -127,15 +103,14 @@ SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, Wo
     for (int j = 1; j <= M_; ++j) ws.f[j] = z[3] + z[4] * x_[j] + z[5] * x2_[j];
 
     const Coeffs k = coeffs(z);
-    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, cachedRelaxation(z, w), ws.f.data(), u.data(),
+    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, cachedRelaxation(z, ws), ws.f.data(), u.data(),
                                              ws.c.data(), M_, ctl, opt_.sor);
     ws.hasState = rep.usable();
     ws.hasAdjoint = false;
     return rep;
 }
 
-SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, Workspace& w) const {
-    auto& ws = cast(w);
+SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, State& ws) const {
     // dF/du = 2 (u_i - u*_i) on I. Interior rows feed the tridiagonal system A^T psi = dF/du;
     // the two Dirichlet rows are recovered afterwards (A has identity rows there).
     std::fill(ws.d.begin(), ws.d.end(), 0.0);
@@ -155,7 +130,7 @@ SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, 
 
     const Coeffs k = coeffs(z);
     // A^T: sub-diagonal c, diagonal b, super-diagonal a (same spectrum, same omega)
-    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, cachedRelaxation(z, w), ws.d.data(), y.data(),
+    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, cachedRelaxation(z, ws), ws.d.data(), y.data(),
                                              ws.c.data(), M_, ctl, opt_.sor);
     ws.psiLeft = dLeft - k.a * y[1];
     ws.psiRight = dRight - k.c * y[M_];
@@ -163,8 +138,7 @@ SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, 
     return rep;
 }
 
-void SecondOrderOde::reducedGradient(const Vec& z, const Workspace& w, Vec& g) const {
-    const auto& ws = cast(w);
+void SecondOrderOde::gradient(const Vec& z, const State& ws, Vec& g) const {
     const Vec& u = ws.u;
     const Vec& psi = ws.y;
     // grad = dF/dz - (dR/dz)^T psi, with R_j = z0 D2u + z1 D1u + z2 u - z3 - z4 x - z5 x^2
@@ -453,8 +427,7 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
     return c;
 }
 
-double SecondOrderOde::objective(const Vec& z, const Workspace& w) const {
-    const auto& ws = cast(w);
+double SecondOrderOde::objective(const Vec& z, const State& ws) const {
     double f = 0.0;
     for (std::size_t i = 0; i < I_.size(); ++i) {
         const double e = ws.u[I_[i]] - uStar_[i];
@@ -464,8 +437,7 @@ double SecondOrderOde::objective(const Vec& z, const Workspace& w) const {
     return f + opt_.lambda * r * r;
 }
 
-void SecondOrderOde::resetWarmStart(Workspace& w, Equation eq) const {
-    auto& ws = cast(w);
+void SecondOrderOde::resetWarmStart(State& ws, Equation eq) const {
     if (eq == Equation::State) {
         std::fill(ws.u.begin(), ws.u.end(), 0.0);
         ws.hasState = false;
@@ -475,13 +447,13 @@ void SecondOrderOde::resetWarmStart(Workspace& w, Equation eq) const {
     ws.hasAdjoint = false;
 }
 
-Field SecondOrderOde::stateField(const Workspace& w) const {
+Field SecondOrderOde::stateField(const State& ws) const {
     Field fld;
     fld.name = "u";
     fld.rows = P_;
     fld.cols = 1;
     fld.x = x_;
-    fld.values = cast(w).u;
+    fld.values = ws.u;
     return fld;
 }
 
@@ -533,3 +505,6 @@ double SecondOrderOde::analyticalSolution(const Vec& z, double x) {
 }
 
 }  // namespace simopt::problems
+
+#include "simopt/reduced_problem.hpp"
+static_assert(simopt::ReducedProblem<simopt::problems::SecondOrderOde>);

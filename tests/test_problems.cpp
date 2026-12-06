@@ -1,4 +1,4 @@
-// Contract tests every Problem must pass: the adjoint gradient equals finite differences of F,
+// Contract tests every ReducedProblem must pass: the adjoint gradient equals finite differences of F,
 // and the discretization reproduces the analytical solution at second order.
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -8,6 +8,7 @@
 
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
+#include "simopt/reduced_problem.hpp"
 
 using namespace simopt;
 using namespace simopt::problems;
@@ -15,24 +16,25 @@ using Catch::Approx;
 
 namespace {
 
-double fdError(const Problem& p, const Vec& z) {
-    auto ws = p.makeWorkspace();
+template <ReducedProblem P>
+double fdError(const P& p, const Vec& z) {
+    auto ws = p.makeState();
     SolveControl ctl;
     ctl.tol = 1e-12;
-    p.solveState(z, ctl, *ws);
-    p.solveAdjoint(z, ctl, *ws);
+    p.solveState(z, ctl, ws);
+    p.solveAdjoint(z, ctl, ws);
     Vec g;
-    p.reducedGradient(z, *ws, g);
+    p.gradient(z, ws, g);
     Vec fd(z.size());
     for (std::size_t i = 0; i < z.size(); ++i) {
         const double h = 1e-6 * std::max(1.0, std::abs(z[i]));
         Vec zp = z, zm = z;
         zp[i] += h;
         zm[i] -= h;
-        p.solveState(zp, ctl, *ws);
-        const double fp = p.objective(zp, *ws);
-        p.solveState(zm, ctl, *ws);
-        const double fm = p.objective(zm, *ws);
+        p.solveState(zp, ctl, ws);
+        const double fp = p.objective(zp, ws);
+        p.solveState(zm, ctl, ws);
+        const double fm = p.objective(zm, ws);
         fd[i] = (fp - fm) / (2 * h);
     }
     return norm2(g - fd) / norm2(fd);
@@ -60,11 +62,11 @@ TEST_CASE("ODE: discrete solution converges to the analytical one at second orde
         SecondOrderOde::Options o;
         o.M = M;
         SecondOrderOde p(o);
-        auto ws = p.makeWorkspace();
+        auto ws = p.makeState();
         SolveControl ctl;
         ctl.tol = 1e-8;  // residual carries 1/h^2: 1e-12 is below rounding at M = 127
-        REQUIRE(p.solveState(z, ctl, *ws).converged());
-        const auto f = p.stateField(*ws);
+        REQUIRE(p.solveState(z, ctl, ws).converged());
+        const auto f = p.stateField(ws);
         double err = 0.0;
         for (int j = 0; j < f.rows; ++j)
             err = std::max(err, std::abs(f.values[j] - SecondOrderOde::analyticalSolution(z, f.x[j])));
@@ -108,11 +110,11 @@ TEST_CASE("Laplace: series solution matches boundary data and the discrete solut
     Laplace2D::Options o;
     o.M = 63;
     Laplace2D p(o);
-    auto ws = p.makeWorkspace();
+    auto ws = p.makeState();
     SolveControl ctl;
     ctl.tol = 1e-9;
-    REQUIRE(p.solveState(z, ctl, *ws).converged());
-    const auto f = p.stateField(*ws);
+    REQUIRE(p.solveState(z, ctl, ws).converged());
+    const auto f = p.stateField(ws);
     const int c = 32, r = 16;  // x = 0.5, y = 0.25
     const double exact = Laplace2D::analyticalSolution(z, f.x[c], f.x[r]);
     CHECK(f.values[static_cast<std::size_t>(c) * f.rows + r] == Approx(exact).margin(1e-4));

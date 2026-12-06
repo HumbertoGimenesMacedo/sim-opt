@@ -4,12 +4,15 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <format>
 #include <iomanip>
-#include <iostream>
+#include <iterator>
+#include <print>
 
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/calibrated_gamma.hpp"
 #include "simopt/oracle/certified_gamma.hpp"
+#include "simopt/tools.hpp"
 #include "simopt/version.hpp"
 
 namespace simopt::app {
@@ -118,16 +121,62 @@ json summaryJson(const instrument::RunSummary& s) {
             {"lipschitz_final", s.lipschitzFinal}};
 }
 
+/// CSV numbers: %.10g for the per-iteration tables, %.17g (round-trip) for data and fields.
+void writeFile(const fs::path& file, const std::string& text) { std::ofstream(file) << text; }
+
 void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows) {
-    std::ofstream f(file);
-    f << "k,elapsed,objective,grad_norm,step,fallback,certified,state_solves,adjoint_solves,"
-         "state_iters,adjoint_iters,state_residual,adjoint_residual,tau_R,tau_psi,gamma1,gamma2,h12_ratio\n";
-    f << std::setprecision(10);
+    std::string t =
+        "k,elapsed,objective,grad_norm,step,fallback,certified,state_solves,adjoint_solves,"
+        "state_iters,adjoint_iters,state_residual,adjoint_residual,tau_R,tau_psi,gamma1,gamma2,h12_ratio\n";
+    auto o = std::back_inserter(t);
     for (const auto& r : rows)
-        f << r.k << ',' << r.elapsed << ',' << r.objective << ',' << r.gradNorm << ',' << r.step << ','
-          << r.fallback << ',' << r.certified << ',' << r.stateSolves << ',' << r.adjointSolves << ','
-          << r.stateIters << ',' << r.adjointIters << ',' << r.stateResidual << ',' << r.adjointResidual
-          << ',' << r.tauR << ',' << r.tauPsi << ',' << r.gamma1 << ',' << r.gamma2 << ',' << r.h12 << '\n';
+        std::format_to(o, "{},{:.10g},{:.10g},{:.10g},{:.10g},{:d},{:d},{},{},{},{},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g}\n",
+                       r.k, r.elapsed, r.objective, r.gradNorm, r.step, r.fallback, r.certified, r.stateSolves,
+                       r.adjointSolves, r.stateIters, r.adjointIters, r.stateResidual, r.adjointResidual, r.tauR,
+                       r.tauPsi, r.gamma1, r.gamma2, r.h12);
+    writeFile(file, t);
+}
+
+void writeMeasurements(const fs::path& file, const problems::Measurements& m) {
+    std::string t = m.y.empty() ? "index,x,target\n" : "index,x,y,target\n";
+    auto o = std::back_inserter(t);
+    for (std::size_t i = 0; i < m.index.size(); ++i) {
+        std::format_to(o, "{},{:.17g},", m.index[i], m.x[i]);
+        if (!m.y.empty()) std::format_to(o, "{:.17g},", m.y[i]);
+        std::format_to(o, "{:.17g}\n", m.target[i]);
+    }
+    writeFile(file, t);
+}
+
+/// one line per snapshot: k, elapsed, F, |g~|, z_0..z_{n-1}, then the field values
+void writeSnapshots(const fs::path& file, const problems::Field& L, const std::vector<SnapshotRecorder::Snapshot>& ss) {
+    std::string t;
+    auto o = std::back_inserter(t);
+    std::format_to(o, "# rows={} cols={} nz={} column-major; line 2: node coordinates; then k,elapsed,objective,grad_norm,z...,u...\n",
+                   L.rows, L.cols, ss.front().z.size());
+    for (std::size_t i = 0; i < L.x.size(); ++i) std::format_to(o, "{}{:.10g}", i ? "," : "", L.x[i]);
+    t += '\n';
+    for (const auto& sn : ss) {
+        std::format_to(o, "{},{:.10g},{:.10g},{:.10g}", sn.k, sn.elapsed, sn.objective, sn.gradNorm);
+        for (double v : sn.z) std::format_to(o, ",{:.10g}", v);
+        for (double v : sn.u) std::format_to(o, ",{:.10g}", v);
+        t += '\n';
+    }
+    writeFile(file, t);
+}
+
+void writeField(const fs::path& file, const problems::Field& fld) {
+    std::string t;
+    auto o = std::back_inserter(t);
+    std::format_to(o, "# rows={} cols={} column-major; first line: node coordinates\n", fld.rows, fld.cols);
+    for (std::size_t i = 0; i < fld.x.size(); ++i) std::format_to(o, "{}{:.17g}", i ? "," : "", fld.x[i]);
+    t += '\n';
+    for (int c = 0; c < fld.cols; ++c) {
+        for (int rr = 0; rr < fld.rows; ++rr)
+            std::format_to(o, "{}{:.17g}", rr ? "," : "", fld.values[static_cast<std::size_t>(c) * fld.rows + rr]);
+        t += '\n';
+    }
+    writeFile(file, t);
 }
 
 }  // namespace
@@ -135,54 +184,57 @@ void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows
 RunOutput runExperiment(const json& resolved, bool verbose) {
     clock::calibrate();  // before anything is timed
     const json& out = resolved.at("output");
-    instrument::EventBus bus;
     long every = 0;
     if (out.contains("every") && out["every"].is_number()) every = out["every"].get<long>();
     const bool recordIters = out.value("iterations", true);
-    Experiment e = build(resolved, &bus);
+    Experiment e = build(resolved);
+    Minimizer& m = *e.minimizer;
     IterationRecorder rec(every, e.problem.get(), out.value("check_h12_every", 0L));
-    if (recordIters) bus.subscribe(rec);
+    if (recordIters) m.subscribe(rec);
     std::unique_ptr<SnapshotRecorder> snaps;
     if (const int n = out.value("snapshots", 0); n > 0) {
-        snaps = std::make_unique<SnapshotRecorder>(*e.problem, *e.oracle, n);
-        bus.subscribe(*snaps);
+        snaps = std::make_unique<SnapshotRecorder>(*e.problem, m.oracle(), n);
+        m.subscribe(*snaps);
     }
     if (verbose)
-        std::cerr << "simopt: " << resolved["method"].get<std::string>() << " on " << e.problem->name()
-                  << " (M=" << resolved["problem"]["M"] << ", preset " << resolved["preset"].get<std::string>()
-                  << ")\n";
+        std::println(stderr, "simopt: {} on {} (M={}, preset {})", resolved["method"].get<std::string>(),
+                     e.problem->name(), resolved["problem"].value("M", json()).dump(),
+                     resolved["preset"].get<std::string>());
     RunOutput r;
-    r.summary = e.optimizer->run(e.z0);
+    const Result res = m.run(e.z0);
+    r.summary = res.summary;
     const auto& s = r.summary;
-    if (verbose)
-        std::cerr << "simopt: " << instrument::toString(s.reason) << " after " << s.iterations
-                  << " iterations, " << std::setprecision(4) << s.seconds << " s, |g~| = " << s.gradNorm
-                  << ", F = " << s.objective << "\n";
+    if (verbose) {
+        for (const auto& w : res.warnings) std::println(stderr, "simopt: warning: {}", w);
+        std::println(stderr, "simopt: {} after {} iterations, {:.4g} s, |g~| = {:.4g}, F = {:.4g}",
+                     instrument::toString(s.reason), s.iterations, s.seconds, s.gradNorm, s.objective);
+    }
 
     json& rec_ = r.record;
     rec_["schema_version"] = 1;
     rec_["config"] = e.config;
     rec_["problem"] = toJson(e.problem->describe());
-    rec_["direction"] = e.optimizer->direction().describe();
-    if (auto* a = dynamic_cast<const oracle::ArteaOracle*>(e.oracle.get())) {
-        rec_["tolerance_controller"] = a->controller().describe();
-        if (auto* cg = dynamic_cast<const oracle::CalibratedGamma*>(&a->controller()))
+    rec_["direction"] = res.direction;
+    if (const auto* ctl = m.controller()) {
+        rec_["tolerance_controller"] = ctl->describe();
+        if (auto* cg = dynamic_cast<const oracle::CalibratedGamma*>(ctl))
             rec_["calibration"] = {{"D_R", cg->dR()}, {"D_psi", cg->dPsi()}, {"w_R", cg->weightR()},
                                    {"probes", cg->probes()}, {"scale", cg->scale()}};
-        if (auto* cc = dynamic_cast<const oracle::CertifiedGamma*>(&a->controller()))
+        if (auto* cc = dynamic_cast<const oracle::CertifiedGamma*>(ctl))
             rec_["certification"] = {{"D_R", cc->dR()}, {"D_psi", cc->dPsi()}, {"w_R", cc->weightR()},
                                      {"recomputations", cc->recomputations()},
                                      {"constants_seconds", cc->constantsSeconds()},
                                      {"gradient_bound_misses", cc->gradientBoundMisses()}};
     }
-    if (auto* b = dynamic_cast<const optim::Bfgs*>(&e.optimizer->direction().inner()))
+    if (auto* b = dynamic_cast<const optim::Bfgs*>(&m.optimizer().direction().inner()))
         rec_["bfgs"] = {{"updates", b->updates()}, {"skips", b->skips()}, {"resets", b->resets()}};
     rec_["summary"] = summaryJson(s);
+    if (!res.warnings.empty()) rec_["warnings"] = res.warnings;
     if (out.value("reference_gradient", true) && !s.z.empty() && allFinite(s.z)) {
         const auto ref = oracle::referenceGradient(*e.problem, s.z);
         rec_["reference"] = {{"grad_norm", ref.gradNorm}, {"objective", ref.objective},
                              {"grad", ref.grad}, {"ok", ref.ok}};
-        if (verbose) std::cerr << "simopt: reference |grad F(z*)| = " << ref.gradNorm << "\n";
+        if (verbose) std::println(stderr, "simopt: reference |grad F(z*)| = {:.4g}", ref.gradNorm);
     }
     rec_["build"] = buildInfo();
 
@@ -191,71 +243,21 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         fs::create_directories(dir);
         std::ofstream(fs::path(dir) / "run.json") << std::setw(2) << rec_ << '\n';
         if (recordIters) writeIterations(fs::path(dir) / "iterations.csv", rec.rows());
-        {
-            const auto m = e.problem->measurements();
-            std::ofstream f(fs::path(dir) / "measurements.csv");
-            f << std::setprecision(17) << (m.y.empty() ? "index,x,target\n" : "index,x,y,target\n");
-            for (std::size_t i = 0; i < m.index.size(); ++i) {
-                f << m.index[i] << ',' << m.x[i] << ',';
-                if (!m.y.empty()) f << m.y[i] << ',';
-                f << m.target[i] << '\n';
-            }
-        }
-        if (snaps && !snaps->snapshots().empty()) {
-            // one line per snapshot: k, elapsed, F, |g~|, z_0..z_{n-1}, then the field values
-            const auto& L = snaps->layout();
-            const auto& ss = snaps->snapshots();
-            std::ofstream f(fs::path(dir) / "snapshots.csv");
-            f << std::setprecision(10);
-            f << "# rows=" << L.rows << " cols=" << L.cols << " nz=" << ss.front().z.size()
-              << " column-major; line 2: node coordinates; then k,elapsed,objective,grad_norm,z...,u...\n";
-            for (std::size_t i = 0; i < L.x.size(); ++i) f << (i ? "," : "") << L.x[i];
-            f << '\n';
-            for (const auto& sn : ss) {
-                f << sn.k << ',' << sn.elapsed << ',' << sn.objective << ',' << sn.gradNorm;
-                for (double v : sn.z) f << ',' << v;
-                for (double v : sn.u) f << ',' << v;
-                f << '\n';
-            }
-        }
+        writeMeasurements(fs::path(dir) / "measurements.csv", e.problem->measurements());
+        if (snaps && !snaps->snapshots().empty() && !snaps->snapshots().front().u.empty())
+            writeSnapshots(fs::path(dir) / "snapshots.csv", snaps->layout(), snaps->snapshots());
         if (out.value("fields", true)) {
-            const auto fld = e.problem->stateField(e.oracle->workspace());
-            std::ofstream f(fs::path(dir) / ("field_" + fld.name + ".csv"));
-            f << std::setprecision(17);
-            f << "# rows=" << fld.rows << " cols=" << fld.cols << " column-major; first line: node coordinates\n";
-            for (std::size_t i = 0; i < fld.x.size(); ++i) f << (i ? "," : "") << fld.x[i];
-            f << '\n';
-            for (int c = 0; c < fld.cols; ++c) {
-                for (int rr = 0; rr < fld.rows; ++rr)
-                    f << (rr ? "," : "") << fld.values[static_cast<std::size_t>(c) * fld.rows + rr];
-                f << '\n';
-            }
+            const auto fld = e.problem->stateField(m.oracle().workspace());
+            if (!fld.values.empty()) writeField(fs::path(dir) / ("field_" + fld.name + ".csv"), fld);
         }
     }
     return r;
 }
 
 json checkGradient(const json& resolved, double tol) {
-    auto p = buildProblem(resolved.at("problem"));
-    const Vec z = resolved.at("z0").get<Vec>();
-    const auto ref = oracle::referenceGradient(*p, z, tol);
-    auto ws = p->makeWorkspace();
-    SolveControl ctl;
-    ctl.tol = tol;
-    auto F = [&](const Vec& zz) {
-        p->solveState(zz, ctl, *ws);
-        return p->objective(zz, *ws);
-    };
-    Vec fd(z.size());
-    for (std::size_t i = 0; i < z.size(); ++i) {
-        const double h = 1e-6 * std::max(1.0, std::abs(z[i]));
-        Vec zp = z, zm = z;
-        zp[i] += h;
-        zm[i] -= h;
-        fd[i] = (F(zp) - F(zm)) / (2 * h);
-    }
-    return {{"adjoint", ref.grad}, {"finite_difference", fd},
-            {"relative_error", norm2(ref.grad - fd) / std::max(1e-300, norm2(fd))}};
+    const auto p = buildProblem(resolved.at("problem"));
+    const GradientCheck c = simopt::checkGradient(*p, resolved.at("z0").get<Vec>(), tol);
+    return {{"adjoint", c.adjoint}, {"finite_difference", c.finiteDifference}, {"relative_error", c.relativeError}};
 }
 
 }  // namespace simopt::app

@@ -1,6 +1,9 @@
 /// @file
 /// The reduced-space problem of the thesis (Sec. 2.2): R(z, u) = 0, F(z) = f(z, u(z)).
 ///
+/// This is the engine's (type-erased) interface. User problems normally satisfy the
+/// simopt::ReducedProblem concept instead (reduced_problem.hpp) and are adapted to it.
+///
 /// A Problem is immutable and reentrant: all mutable state (u, psi, buffers, warm starts) lives in
 /// a Workspace created by the problem itself (Factory Method). Several workspaces (threads, or a
 /// separate one for reference gradients) can share one Problem.
@@ -83,6 +86,8 @@ public:
     /// Exact constants of the gradient-error bound at z, if the problem can compute them.
     virtual std::optional<ErrorConstants> errorConstants(const Vec& /*z*/) const { return std::nullopt; }
     virtual bool providesErrorConstants() const { return false; }
+    /// A constant step size known to work for this problem (used when the step is "auto").
+    virtual std::optional<double> suggestedStep() const { return std::nullopt; }
 
     /// Forget the warm start of one equation (its next solve starts from zero).
     virtual void resetWarmStart(Workspace& ws, Equation eq) const = 0;

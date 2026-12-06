@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <sstream>
+#include <format>
 
 namespace simopt::oracle {
 
@@ -76,10 +76,8 @@ void CertifiedGamma::observe(const OracleResult& r) {
 }
 
 std::string CertifiedGamma::describe() const {
-    std::ostringstream os;
-    os << "certified(safety=" << o_.safety << ",split=" << o_.costSplit << ",max_inflation="
-       << o_.maxInflation << ",D_R=" << c_.state << ",D_psi=" << c_.adjoint << ")";
-    return os.str();
+    return std::format("certified(safety={:g},split={},max_inflation={:g},D_R={:g},D_psi={:g})", o_.safety,
+                       o_.costSplit, o_.maxInflation, c_.state, c_.adjoint);
 }
 
 }  // namespace simopt::oracle

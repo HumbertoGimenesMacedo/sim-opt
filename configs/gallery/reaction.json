@@ -1,0 +1,8 @@
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "reaction" },
+  "oracle": { "floor_R": 1e-12, "floor_psi": 1e-12 },
+  "stop": { "grad_tol": 1e-9 },
+  "output": { "dir": "runs/gallery/reaction" }
+}

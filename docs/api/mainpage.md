@@ -10,6 +10,29 @@ cite, see the [repository on GitHub](https://github.com/HumbertoGimenesMacedo/si
 
 ![IBFGS recovering a boundary control of the 2-D Laplace equation](laplace_ibfgs.gif)
 
+## Solve your own problem
+
+Write a plain type with your state and adjoint equations and your own solvers, check its adjoint
+gradient, and call simopt::minimize; the [tutorial](#tutorial) goes through it with a complete
+example.
+
+```cpp
+struct MyProblem {                                    // satisfies simopt::ReducedProblem
+    struct State { simopt::Vec u, psi; };
+    std::size_t designDim() const;
+    State makeState() const;
+    simopt::SolveReport solveState(const simopt::Vec& z, const simopt::SolveControl& c, State& s) const;
+    simopt::SolveReport solveAdjoint(const simopt::Vec& z, const simopt::SolveControl& c, State& s) const;
+    double objective(const simopt::Vec& z, const State& s) const;
+    void gradient(const simopt::Vec& z, const State& s, simopt::Vec& g) const;
+};
+
+auto result = simopt::minimize(MyProblem{...}, z0);   // IBFGS + ARTEA by default
+```
+
+The [gallery](#gallery) has five more problems written this way (a beam, a heat source, a plume,
+a conductivity and a reaction rate), with their solvers, adjoints and videos.
+
 ## The idea in three steps
 
 1. **The oracle.** At the iterate \f$\mathbf{z}_k\f$, ARTEA solves the state and adjoint
@@ -19,7 +42,7 @@ cite, see the [repository on GitHub](https://github.com/HumbertoGimenesMacedo/si
    (simopt::oracle::ArteaOracle).
 2. **The certificate.** Each problem bounds the gradient error by its residuals,
    \f$\|\overline{\nabla}\widetilde{F}(\mathbf{z}_k) - \nabla F(\mathbf{z}_k)\|_2 \le D_R \|R_k\|_2 + D_\psi \|r_{\psi,k}\|_2\f$
-   (simopt::problems::Problem::errorConstants), and the certified controller sets
+   (the problem's `errorConstants`, simopt::ErrorConstants), and the certified controller sets
    \f[
      \gamma_{1,k} = \frac{\hat\zeta\, w}{D_R}, \qquad
      \gamma_{2,k} = \frac{\hat\zeta\,(1 - w)}{D_\psi}, \qquad
@@ -37,6 +60,7 @@ The layers depend only on the ones below them; algorithms publish events and nev
 
 | Layer | Namespace | Main types |
 |---|---|---|
+| Public API | simopt | simopt::ReducedProblem, simopt::minimize, simopt::Options, simopt::Minimizer, simopt::checkGradient |
 | Core | simopt | simopt::Mat, simopt::SolveControl, simopt::SolveReport, simopt::PortableRng |
 | Linear algebra | simopt::linalg | simopt::linalg::ToeplitzThomas, SOR in correction form, restarted GMRES with CGS2 |
 | Problems | simopt::problems | simopt::problems::Problem, simopt::problems::SecondOrderOde, simopt::problems::Laplace2D |

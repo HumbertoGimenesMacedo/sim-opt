@@ -39,7 +39,7 @@ Continuous integration runs the same on Linux (GCC, Clang, sanitizers) and Windo
    a study in [`experiments/`](experiments) and an entry in [`docs/PARAMETERS.md`](docs/PARAMETERS.md).
 5. Performance claims need a measurement: the same configuration, interleaved repeats, the
    median, and the machine and build.
-6. Code: C++17, formatted like its surroundings, no allocation inside the iteration loop.
+6. Code: C++23, formatted like its surroundings, no allocation inside the iteration loop.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

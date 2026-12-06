@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <sstream>
+#include <format>
 
 namespace simopt::optim {
 
@@ -131,17 +131,15 @@ void Bfgs::feedback(bool fallback) {
 }
 
 std::string Bfgs::describe() const {
-    std::ostringstream os;
-    os << "bfgs(curvature=";
+    std::string curvature;
     switch (opt_.curvature) {
-        case CurvaturePolicy::SkipIfNotPositive: os << "skip_if_not_positive"; break;
-        case CurvaturePolicy::NoiseAwareSkip: os << "noise_aware_skip,kappa=" << opt_.kappa; break;
-        case CurvaturePolicy::PowellDamping: os << "powell_damping,delta=" << opt_.powellDelta; break;
-        case CurvaturePolicy::LegacyHeuristic: os << "legacy_heuristic"; break;
+        case CurvaturePolicy::SkipIfNotPositive: curvature = "skip_if_not_positive"; break;
+        case CurvaturePolicy::NoiseAwareSkip: curvature = std::format("noise_aware_skip,kappa={:g}", opt_.kappa); break;
+        case CurvaturePolicy::PowellDamping: curvature = std::format("powell_damping,delta={:g}", opt_.powellDelta); break;
+        case CurvaturePolicy::LegacyHeuristic: curvature = "legacy_heuristic"; break;
     }
-    os << ",h0=" << (opt_.h0 == InitialScaling::Identity ? "identity" : "shanno_phua")
-       << ",reset=" << opt_.resetAfterFallbacks << ")";
-    return os.str();
+    return std::format("bfgs(curvature={},h0={},reset={})", curvature,
+                       opt_.h0 == InitialScaling::Identity ? "identity" : "shanno_phua", opt_.resetAfterFallbacks);
 }
 
 // ---------------------------------------------------------------- H.8 safeguard
@@ -180,12 +178,9 @@ void H8Safeguard::propose(const IterState& it, Vec& s) {
 }
 
 std::string H8Safeguard::describe() const {
-    std::ostringstream os;
-    os << "h8(c1p=" << p_.c1p << ",c2p=" << p_.c2p
-       << ",length=" << (p_.length == H8Params::Length::Normalize ? "normalize" : "clip")
-       << ",test=" << (p_.test == H8Params::TestPoint::AfterLength ? "after" : "before") << ")["
-       << inner_->describe() << "]";
-    return os.str();
+    return std::format("h8(c1p={:g},c2p={:g},length={},test={})[{}]", p_.c1p, p_.c2p,
+                       p_.length == H8Params::Length::Normalize ? "normalize" : "clip",
+                       p_.test == H8Params::TestPoint::AfterLength ? "after" : "before", inner_->describe());
 }
 
 }  // namespace simopt::optim

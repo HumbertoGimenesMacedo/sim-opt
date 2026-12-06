@@ -49,7 +49,8 @@ struct SolveReport {
     SolveStatus status = SolveStatus::Converged;
     double seconds = 0.0;
     /// floating-point operations spent (a deterministic cost model of the solver, counted by the
-    /// kernel): the certified controller splits the error budget by work, not by wall-clock time
+    /// kernel): the certified controller splits the error budget by work, not by wall-clock time.
+    /// A solver that leaves it at 0 is charged its iteration count instead.
     double work = 0.0;
 
     bool converged() const { return status == SolveStatus::Converged; }

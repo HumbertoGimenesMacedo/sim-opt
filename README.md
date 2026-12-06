@@ -10,10 +10,11 @@ Reference implementation of the ARTEA gradient oracle and the IGDM-D descent fra
 [![Release](https://img.shields.io/github/v/release/HumbertoGimenesMacedo/sim-opt?color=E69F00)](https://github.com/HumbertoGimenesMacedo/sim-opt/releases/latest)
 [![API docs](https://img.shields.io/badge/docs-API%20reference-56B4E9.svg)](https://humbertogimenesmacedo.github.io/sim-opt/)
 [![Article](https://img.shields.io/badge/DOI-10.1007%2Fs40314--026--03794--2-CC79A7.svg)](https://doi.org/10.1007/s40314-026-03794-2)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-009E73.svg)](CMakeLists.txt)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-009E73.svg)](CMakeLists.txt)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0072B2.svg)](LICENSE)
 
 [Quick start](#quick-start) ·
+[Your own problem](#your-own-problem) ·
 [The problems](#the-problems) ·
 [How it works](#how-it-works) ·
 [Results](#results) ·
@@ -70,8 +71,8 @@ as the current iterate needs, and the descent method is designed to tolerate exa
 > and run `bin/simopt run configs/recommended/ode_ibfgs.json --out runs/ode`. The `x86-64-v3`
 > builds (`…-v3`) are faster on Intel Haswell, AMD Zen and newer processors (AVX2 and FMA).
 
-To build from source you need a C++17 compiler (GCC or Clang on Linux, MinGW-w64 GCC on
-Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched
+To build from source you need a C++23 compiler (GCC ≥ 14 or Clang ≥ 18 on Linux, MinGW-w64
+GCC ≥ 14 on Windows), CMake ≥ 3.21 and Ninja. nlohmann_json and Catch2 v3 are used if installed and fetched
 otherwise.
 
 ```bash
@@ -127,6 +128,40 @@ See [`python/README.md`](python/README.md).
 
 </details>
 
+## Your own problem
+
+SimOpt is also a C++ library. Write your state and adjoint equations with your own solvers as a
+plain type, and the oracle, the tolerance control and the descent method of the thesis are yours:
+
+```cpp
+#include <simopt/minimize.hpp>
+
+struct MyProblem {                       // any type with these members is a simopt::ReducedProblem
+    struct State { simopt::Vec u, psi; };  // what a solve changes (and its warm start)
+    std::size_t designDim() const;
+    State makeState() const;
+    simopt::SolveReport solveState(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;    // ||R|| < ctl.tol
+    simopt::SolveReport solveAdjoint(const simopt::Vec& z, const simopt::SolveControl& ctl, State& s) const;
+    double objective(const simopt::Vec& z, const State& s) const;
+    void gradient(const simopt::Vec& z, const State& s, simopt::Vec& g) const;
+};
+
+auto r = simopt::minimize(MyProblem{/*...*/}, z0);                    // IBFGS + ARTEA
+auto s = simopt::minimize(problem, z0, simopt::Options::igd(), [](const simopt::IterationEvent& e) {
+    return e.gradNorm > 1e-6;                                           // a callback can stop the run
+});
+```
+
+Every choice of the thesis is an option: exact or ARTEA gradients; certified, calibrated, fixed,
+scheduled or your own tolerance controller; steepest descent, BFGS or your own direction (always
+under the H.8 safeguard); theory, constant or diminishing steps. `simopt::checkGradient` tests the
+adjoint against finite differences. Link with `find_package(SimOpt 3)` and `SimOpt::core`, or
+fetch it with `FetchContent`.
+
+The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds a complete
+example step by step ([`examples/`](examples)); the two thesis problems below are written against
+the same contract.
+
 ## The problems
 
 ### ODE: parameter identification (thesis, Sec. 2.2)
@@ -150,6 +185,44 @@ State and adjoint: tridiagonal systems solved by SOR with the optimal relaxation
 ```
 
 State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
+
+## Gallery
+
+Six more inverse problems written against the same contract
+([`examples/gallery`](examples/gallery), [details](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html)),
+each with its own solver and adjoint, data generated from known parameters, and tests that the
+run ends within 1e-6 of them. All state equations are linear in the state. Each design is placed
+where the state depends on it linearly when the physics allows (the flexibility of the beam rather
+than its stiffness: a quadratic objective with a unique minimizer), positive coefficients of an
+operator are parametrized by their logarithm, and each design is kept small and well seen by the
+sensors (a well-conditioned objective).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/gallery/beam.gif" alt="IBFGS recovering the flexibility of a damaged beam" width="100%"><br>
+<sub><b>Beam</b>: flexibility of 6 segments of a damaged Euler–Bernoulli beam from 15 deflections. SOR, certified γ (<a href="docs/media/gallery/beam.mp4">MP4</a>)</sub></td>
+<td width="50%"><img src="docs/media/gallery/heat_source.gif" alt="IBFGS locating a heat source in a plate" width="100%"><br>
+<sub><b>Heat source</b>: power, position and width of a source from 81 temperatures. SOR, certified γ (<a href="docs/media/gallery/heat_source.mp4">MP4</a>)</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/gallery/plume.gif" alt="IBFGS finding the pollution sources of a plume" width="100%"><br>
+<sub><b>Plume</b>: emission rates of 6 candidate sources in a wind field (advection–diffusion). GMRES, certified γ (<a href="docs/media/gallery/plume.mp4">MP4</a>)</sub></td>
+<td><img src="docs/media/gallery/conductivity.gif" alt="IBFGS recovering the conductivity of a bar" width="100%"><br>
+<sub><b>Conductivity</b>: k(x) of a bar from 20 temperatures, with a heat flux at one end. PCG, calibrated γ (<a href="docs/media/gallery/conductivity.mp4">MP4</a>)</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"><br>
+<sub><b>Reaction</b>: reaction rate c(x) of a reaction–diffusion medium from 20 concentrations. SOR, calibrated γ (<a href="docs/media/gallery/reaction.mp4">MP4</a>)</sub></td>
+<td><img src="docs/media/gallery/ode_experiments.gif" alt="IBFGS recovering the operator and the source of the thesis ODE" width="100%"><br>
+<sub><b>The thesis ODE, identifiable</b>: operator and source of u'' + a u' + b u = f from three experiments. From one solution, as in the thesis, it is not identifiable (cond 3.5e11); here cond 4e2 and z ends within 1e-6 of z_ref. SOR, calibrated γ (<a href="docs/media/gallery/ode_experiments.mp4">MP4</a>)</sub></td>
+</tr>
+</table>
+
+```sh
+simopt problems
+simopt run configs/gallery/plume.json
+python experiments/problem_gallery.py   # all six, with videos
+```
 
 ## How it works
 

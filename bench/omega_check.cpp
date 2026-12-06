@@ -82,17 +82,17 @@ int main() {
             o.restart.m = 6;
             o.precondOmega = w;
             Laplace2D p(o);
-            auto wk = p.makeWorkspace();
+            auto wk = p.makeState();
             SolveControl ctl;
             ctl.tol = 1e-8;
             const Vec z = {0.5, 1.0, 0.25};
-            p.solveState(z, ctl, *wk);
+            p.solveState(z, ctl, wk);
             long it = 0;
             int n = 0;
             const Stopwatch sw;
             do {
-                p.resetWarmStart(*wk, Equation::Adjoint);
-                it = p.solveAdjoint(z, ctl, *wk).iters;
+                p.resetWarmStart(wk, Equation::Adjoint);
+                it = p.solveAdjoint(z, ctl, wk).iters;
                 ++n;
             } while (sw.seconds() < 0.2 || n < 3);
             const double t = sw.seconds() / n;

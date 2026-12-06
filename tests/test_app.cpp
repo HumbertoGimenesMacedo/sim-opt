@@ -31,7 +31,7 @@ TEST_CASE("Bad configuration is reported, not silently accepted", "[app]") {
     CHECK_THROWS_AS(resolve(user), ConfigError);
     json bad = resolve({{"problem", {{"type", "ode"}, {"M", 16}}}, {"method", "ibfgs"}});
     bad["direction"]["curvature"] = "magic";
-    CHECK_THROWS_AS(build(bad, nullptr), ConfigError);
+    CHECK_THROWS_AS(build(bad), ConfigError);
 }
 
 TEST_CASE("A small run converges end to end", "[app][integration]") {
@@ -76,7 +76,7 @@ TEST_CASE("Every preset passes the key check, and a run's own config can be re-r
                 const json d = presetDefaults(preset, prob, meth);
                 CHECK_NOTHROW(checkKnownKeys(d, d));
                 json c = resolve({{"preset", preset}, {"method", meth}, {"problem", {{"type", prob}, {"M", 16}}}});
-                const auto e = build(c, nullptr);
+                const auto e = build(c);
                 CHECK_NOTHROW(resolve(e.config));  // includes the *_value keys build() writes back
             }
 }
@@ -93,11 +93,10 @@ TEST_CASE("Snapshots are log-spaced, include k = 0 and the last iterate", "[app]
         json user = {{"preset", "recommended"}, {"method", "ibfgs"}, {"problem", {{"type", prob}, {"M", 16}}},
                      {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}}}};
         const json c = resolve(user);
-        instrument::EventBus bus;
-        Experiment e = build(c, &bus);
-        SnapshotRecorder snaps(*e.problem, *e.oracle, 10);
-        bus.subscribe(snaps);
-        const auto s = e.optimizer->run(e.z0);
+        Experiment e = build(c);
+        SnapshotRecorder snaps(*e.problem, e.minimizer->oracle(), 10);
+        e.minimizer->subscribe(snaps);
+        const auto s = e.minimizer->run(e.z0).summary;
         const auto& v = snaps.snapshots();
         REQUIRE(v.size() >= 2);
         CHECK(v.front().k == 0);
@@ -108,6 +107,19 @@ TEST_CASE("Snapshots are log-spaced, include k = 0 and the last iterate", "[app]
         CHECK(static_cast<double>(v.size()) <= expect + 1.0);
         const auto L = snaps.layout();
         for (const auto& sn : v) CHECK(sn.u.size() == static_cast<std::size_t>(L.rows) * L.cols);
-        CHECK(v.back().u == e.problem->stateField(e.oracle->workspace()).values);
+        CHECK(v.back().u == e.problem->stateField(e.minimizer->oracle().workspace()).values);
+    }
+}
+
+TEST_CASE("The JSON layer only translates: the library gives the same run", "[app][api]") {
+    for (const char* method : {"gd", "igd", "ibfgs"}) {
+        json user = {{"preset", "recommended"}, {"method", method}, {"problem", {{"type", "laplace"}, {"M", 12}}},
+                     {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}, {"reference_gradient", false}}}};
+        const json c = resolve(user);
+        const auto viaApp = runExperiment(c, false).summary;
+        const auto viaLib = minimize(buildProblem(c.at("problem")), c.at("z0").get<Vec>(), optionsFromJson(c)).summary;
+        CHECK(viaLib.z == viaApp.z);
+        CHECK(viaLib.iterations == viaApp.iterations);
+        CHECK(viaLib.stateIters == viaApp.stateIters);
     }
 }

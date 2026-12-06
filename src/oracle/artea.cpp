@@ -2,9 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <sstream>
+#include <format>
 
 namespace simopt::oracle {
+
+namespace {
+/// Cost of a solve for the work-based error split: the solver's flop count, or its iteration
+/// count when the solver does not report work (user problems may leave SolveReport::work at 0).
+double workOf(const SolveReport& r) { return r.work > 0 ? r.work : static_cast<double>(r.iters); }
+}  // namespace
 
 // ---------------------------------------------------------------- tolerance controllers
 
@@ -12,11 +18,7 @@ FixedGamma::FixedGamma(double g1, double g2) : g1_(g1), g2_(g2) {
     require(g1 > 0 && g2 > 0, "fixed gamma: gamma1 and gamma2 must be > 0");
 }
 
-std::string FixedGamma::describe() const {
-    std::ostringstream os;
-    os << "fixed(" << g1_ << "," << g2_ << ")";
-    return os.str();
-}
+std::string FixedGamma::describe() const { return std::format("fixed({:g},{:g})", g1_, g2_); }
 
 ScheduledGamma::ScheduledGamma(double g1, double g2, std::function<double(int)> phi, std::string label)
     : g1_(g1), g2_(g2), phi_(std::move(phi)), label_(std::move(label)) {
@@ -125,7 +127,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
         ++st.stateSolves;
         st.stateIters += rs.iters;
         st.stateSeconds += rs.seconds;
-        st.stateWork += rs.work;
+        st.stateWork += workOf(rs);
         st.stateResidual = rs.residual;
         st.tauR = tauR;
         if (!rs.usable()) { out.ok = false; break; }
@@ -138,7 +140,7 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
             ++st.adjointSolves;
             st.adjointIters += ra.iters;
             st.adjointSeconds += ra.seconds;
-            st.adjointWork += ra.work;
+            st.adjointWork += workOf(ra);
             st.adjointResidual = ra.residual;
             st.tauPsi = tauPsi;
             if (!ra.usable()) { out.ok = false; break; }
@@ -185,8 +187,8 @@ void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& 
     st.adjointIters = ra.iters;
     st.stateSeconds = rs.seconds;
     st.adjointSeconds = ra.seconds;
-    st.stateWork = rs.work;
-    st.adjointWork = ra.work;
+    st.stateWork = workOf(rs);
+    st.adjointWork = workOf(ra);
     st.stateResidual = rs.residual;
     st.adjointResidual = ra.residual;
     st.tauR = tauR_;

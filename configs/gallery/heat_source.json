@@ -1,0 +1,8 @@
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "heat_source" },
+  "oracle": { "floor_R": 1e-11, "floor_psi": 1e-11 },
+  "stop": { "grad_tol": 1e-9 },
+  "output": { "dir": "runs/gallery/heat_source" }
+}

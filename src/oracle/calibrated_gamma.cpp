@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <sstream>
+#include <format>
 
 namespace simopt::oracle {
 
@@ -120,10 +120,8 @@ void CalibratedGamma::observe(const OracleResult& r) {
 }
 
 std::string CalibratedGamma::describe() const {
-    std::ostringstream os;
-    os << "calibrated(safety=" << o_.safety << ",margin=" << o_.dMargin << ",split=" << o_.costSplit
-       << ",K=" << o_.firstProbeGap << ",r=" << o_.probeGrowth << ",feedback=" << o_.errorFeedback << ")";
-    return os.str();
+    return std::format("calibrated(safety={:g},margin={:g},split={},K={},r={:g},feedback={:d})", o_.safety,
+                       o_.dMargin, o_.costSplit, o_.firstProbeGap, o_.probeGrowth, o_.errorFeedback);
 }
 
 }  // namespace simopt::oracle

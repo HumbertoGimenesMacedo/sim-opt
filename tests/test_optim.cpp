@@ -10,6 +10,7 @@
 #include "simopt/optim/igdmd.hpp"
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/curvature.hpp"
+#include "simopt/tools.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
 
@@ -133,7 +134,8 @@ TEST_CASE("H.8: the test after normalization accepts good directions of any scal
 TEST_CASE("IGDM-D with IBFGS converges on the ODE problem", "[optim][integration]") {
     problems::SecondOrderOde::Options po;
     po.M = 16;
-    problems::SecondOrderOde p(po);
+    const auto pp = makeProblem(problems::SecondOrderOde(po));
+    const problems::Problem& p = *pp;
     oracle::ArteaOracle o(p, std::make_unique<oracle::FixedGamma>(1e-3, 1e-3), oracle::ArteaParams{});
     BfgsOptions bo;
     auto dir = std::make_unique<H8Safeguard>(std::make_unique<Bfgs>(8, bo), H8Params{});
@@ -178,7 +180,7 @@ TEST_CASE("Curvature estimate: the ODE Hessian at the reference parameters is PS
     problems::SecondOrderOde::Options po;
     po.M = 16;
     problems::SecondOrderOde p(po);
-    const auto c = oracle::estimateCurvature(p, {1, -3, -4, 1, 1, 5, 0, 0});
+    const auto c = simopt::estimateCurvature(p, {1, -3, -4, 1, 1, 5, 0, 0});
     REQUIRE(c.eigenvalues.size() == 8);
     CHECK(c.lipschitz > 0);
     for (std::size_t i = 0; i < 8; ++i)  // Hessian of a least-squares objective near its minimum: ~PSD
@@ -190,10 +192,10 @@ TEST_CASE("Curvature estimate: Laplace declares a constant Hessian and it is", "
     lo.M = 12;
     problems::Laplace2D p(lo);
     REQUIRE(p.constantHessian());
-    const auto a = oracle::estimateCurvature(p, {0.5, 1.0, 0.25});
-    const auto b = oracle::estimateCurvature(p, {-2.0, 3.0, 1.5});
+    const auto a = simopt::estimateCurvature(p, {0.5, 1.0, 0.25});
+    const auto b = simopt::estimateCurvature(p, {-2.0, 3.0, 1.5});
     CHECK(a.lipschitz == Approx(b.lipschitz).epsilon(1e-5));
     problems::SecondOrderOde::Options po;
     po.M = 16;
-    CHECK_FALSE(problems::SecondOrderOde(po).constantHessian());
+    CHECK_FALSE(makeProblem(problems::SecondOrderOde(po))->constantHessian());  // optional member absent
 }
