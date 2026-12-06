@@ -188,7 +188,7 @@ State: AF1/ADI with Thomas sweeps. Adjoint: GMRES preconditioned by block SOR.
 
 ## Gallery
 
-Five more inverse problems written against the same contract
+Six more inverse problems written against the same contract
 ([`examples/gallery`](examples/gallery), [details](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html)),
 each with its own solver and adjoint, data generated from known parameters, and tests that the
 run ends within 1e-6 of them. All state equations are linear in the state. Each design is placed
@@ -213,17 +213,16 @@ sensors (a well-conditioned objective).
 <tr>
 <td><img src="docs/media/gallery/reaction.gif" alt="IBFGS recovering the reaction rate of a medium" width="100%"><br>
 <sub><b>Reaction</b>: reaction rate c(x) of a reaction–diffusion medium from 20 concentrations. SOR, calibrated γ (<a href="docs/media/gallery/reaction.mp4">MP4</a>)</sub></td>
-<td>
+<td><img src="docs/media/gallery/ode_experiments.gif" alt="IBFGS recovering the operator and the source of the thesis ODE" width="100%"><br>
+<sub><b>The thesis ODE, identifiable</b>: operator and source of u'' + a u' + b u = f from three experiments. From one solution, as in the thesis, it is not identifiable (cond 3.5e11); here cond 4e2 and z ends within 1e-6 of z_ref. SOR, calibrated γ (<a href="docs/media/gallery/ode_experiments.mp4">MP4</a>)</sub></td>
+</tr>
+</table>
 
 ```sh
 simopt problems
 simopt run configs/gallery/plume.json
-python experiments/problem_gallery.py   # all five, with videos
+python experiments/problem_gallery.py   # all six, with videos
 ```
-
-</td>
-</tr>
-</table>
 
 ## How it works
 

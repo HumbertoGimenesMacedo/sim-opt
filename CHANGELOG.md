@@ -33,7 +33,8 @@ and the project uses [semantic versioning](https://semver.org/).
 - `experiments/regression.py`: bit-for-bit regression of the optimization path.
 - **Gallery of inverse problems** (`examples/gallery`, header-only): damage in a beam, a heat
   source in a plate, pollution sources in a plume (advection–diffusion, GMRES), the conductivity
-  of a bar (PCG) and the reaction rate of a medium. All have state equations linear in the state,
+  of a bar (PCG), the reaction rate of a medium, and the ODE of the thesis made identifiable (leading
+  coefficient fixed, a Legendre source, three experiments: condition number 4e2 instead of 3.5e11). All have state equations linear in the state,
   certified or calibrated γ, tests (adjoint vs finite differences, recovery of the true
   parameters to 1e-6), videos and a documentation page. Each design sits where the state
   depends on it linearly when the physics allows (a quadratic objective with a unique minimizer)

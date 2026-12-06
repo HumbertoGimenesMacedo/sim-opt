@@ -5,3 +5,4 @@
 | finding pollution sources in a plume (`plume`) | certified | converged | 143 | 0.56 | 11,220 | 1.3e-09 |
 | thermal conductivity of a bar (`conductivity`) | calibrated | converged | 31,222 | 0.77 | 2,572,862 | 1.5e-07 |
 | absorption coefficient of a reactive medium (`reaction`) | calibrated | converged | 15,318 | 0.18 | 36,096 | 7.3e-08 |
+| the ODE of the thesis, identifiable: three experiments (`ode_experiments`) | calibrated | converged | 23,044 | 0.57 | 840,922 | 6.1e-07 |

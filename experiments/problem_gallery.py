@@ -18,7 +18,7 @@ from simopt_analysis.io import load_run  # noqa: E402
 
 RUNS = Path(os.environ.get("SIMOPT_RUNS", ROOT / "runs")) / "gallery" / "problems"
 MEDIA = Path(os.environ.get("SIMOPT_MEDIA", ROOT / "docs" / "media")) / "gallery"
-PROBLEMS = ("beam", "heat_source", "plume", "conductivity", "reaction")
+PROBLEMS = ("beam", "heat_source", "plume", "conductivity", "reaction", "ode_experiments")
 # ARTEA floors about ten times the rounding level of each problem's residual (as configs/gallery)
 FLOOR = {"heat_source": 1e-11}
 

@@ -85,6 +85,21 @@ void registerGallery() {
                          },
                          false});
     }
+    {
+        const OdeExperiments::Options d;
+        registerProblem({"ode_experiments",
+                         {{"M", d.M}, {"sensors", d.sensors}, {"boundary", d.boundary}, {"z_true", d.zTrue}},
+                         zeros(d.zTrue.size()),
+                         [](const json& s) {
+                             OdeExperiments::Options o;
+                             o.M = s.at("M").get<int>();
+                             o.sensors = s.at("sensors").get<int>();
+                             o.boundary = s.at("boundary").get<std::vector<std::pair<double, double>>>();
+                             o.zTrue = s.at("z_true").get<Vec>();
+                             return own(OdeExperiments(o));
+                         },
+                         false});
+    }
 }
 
 }  // namespace simopt::app

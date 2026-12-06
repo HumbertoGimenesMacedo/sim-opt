@@ -2,20 +2,21 @@
 
 [TOC]
 
-Five stationary inverse problems beyond the two of the thesis, each a plain type satisfying
+Six stationary inverse problems beyond the two of the thesis (one of them the thesis ODE made
+identifiable), each a plain type satisfying
 simopt::ReducedProblem (`examples/gallery`, header-only), with its own solver, adjoint and
 data generated from known parameters \f$\mathbf{z}_{\mathrm{true}}\f$. The command-line program
 knows them as problem types:
 
 ```sh
-simopt problems                                   # ode, laplace, beam, heat_source, plume, conductivity, reaction
+simopt problems                                   # ode, laplace, beam, heat_source, plume, conductivity, reaction, ode_experiments
 simopt run configs/gallery/beam.json
 simopt run - --set problem.type=plume --set problem.N=63
 ```
 
 All state equations are **linear in the state** \f$\mathbf{u}\f$, the setting of the thesis: the
 design enters the right-hand side (beam, heat source, plume) or the operator (conductivity,
-reaction), never as a nonlinearity in \f$\mathbf{u}\f$. Every misfit is
+reaction) or both (the ODE), never as a nonlinearity in \f$\mathbf{u}\f$. Every misfit is
 \f$F(\mathbf{z}) = \sum_s \big((u(x_s) - d_s)/d_{\max}\big)^2\f$ over the sensors, and the
 problems with exact or rigorous error-constant bounds use the certified \f$\gamma\f$ (H.12 at every
 iteration); the others calibrate it.
@@ -53,6 +54,7 @@ things decide how close (and how fast):
 | `plume` | 6 emission rates | quadratic | GMRES + Gauss–Seidel | certified (exact) | \f$12\f$ | \f$2\cdot 10^{-9}\f$ |
 | `conductivity` | \f$\log k(x)\f$ on 5 hats | nonlinear | Jacobi-PCG | calibrated | \f$8.7\cdot 10^2\f$ | \f$2\cdot 10^{-7}\f$ |
 | `reaction` | \f$\log c(x)\f$ on 7 hats | nonlinear | SOR | calibrated | \f$3.9\cdot 10^2\f$ | \f$7\cdot 10^{-8}\f$ |
+| `ode_experiments` | \f$a, b\f$ and a Legendre source, 3 experiments | nonlinear | SOR (thesis Alg. 1) | calibrated | \f$4.0\cdot 10^2\f$ | \f$6\cdot 10^{-7}\f$ |
 
 (condition numbers at \f$\mathbf{z}_{\mathrm{true}}\f$ and errors of IBFGS from the default
 starting point, on the test grids.)
@@ -119,6 +121,48 @@ gradient is bilinear in \f$(\mathbf{u}, \boldsymbol\psi)\f$:
 With small \f$\varepsilon\f$ the interior concentration is close to \f$f/c\f$: the data see \f$c\f$
 locally, and 7 hats stay well conditioned. SOR with the relaxation of the Jacobi spectral radius at
 the current \f$c\f$.
+
+## The ODE of the thesis, identifiable
+
+![IBFGS recovering the operator and the source of the thesis ODE](ode_experiments.gif)
+
+The thesis fits all coefficients of
+\f$z_0 u'' + z_1 u' + z_2 u = z_3 + z_4 x + z_5 x^2\f$ (and the boundary values) to one solution,
+and the run stops far from \f$\mathbf{z}_{\mathrm{ref}}\f$ even with \f$F\f$ near zero. Two reasons:
+
+- **Scale invariance.** Multiplying the equation by a constant leaves \f$u\f$ unchanged: the
+  Hessian of \f$F\f$ has a zero eigenvalue, and only the regularization (\f$\lambda = 10\f$) picks
+  a point on that line.
+- **Near-collinearity.** For a smooth \f$u\f$, the functions \f$u'', u', u, 1, x, x^2\f$ are nearly
+  linearly dependent on \f$[0, 1]\f$, so very different coefficients give almost the same
+  solution: cond(\f$\nabla^2 F\f$) \f$\approx 3.5\cdot 10^{11}\f$ with the regularization, and IBFGS
+  ends at \f$z_2 = -4.17\f$ for \f$-3\f$ and \f$z_5 = 1.97\f$ for \f$5\f$.
+
+The gallery version keeps the equation and the true values, and changes what is unknown and what
+is measured:
+\f[
+  u'' + a\,u' + b\,u = c_0 P_0(x) + c_1 P_1(x) + c_2 P_2(x),\quad u(0) = \alpha_e,\ u(1) = \beta_e,
+  \qquad \mathbf{z} = (a, b, c_0, c_1, c_2),
+\f]
+with \f$P_0 = 1\f$, \f$P_1 = 2x - 1\f$, \f$P_2 = 6x^2 - 6x + 1\f$ (shifted Legendre, orthogonal on
+\f$[0,1]\f$) and three experiments \f$(\alpha_e, \beta_e) = (0,0), (1,0), (0,1)\f$, 20 sensors each.
+
+1. The leading coefficient is fixed to 1: it only sets the scale of the equation.
+2. The source is written in an orthogonal basis instead of the monomials.
+3. Different boundary data excite the homogeneous solutions \f$e^{r x}\f$, \f$r^2 + a r + b = 0\f$,
+   which carry \f$a\f$ and \f$b\f$ and are not polynomials.
+
+| Experiments | cond(\f$\nabla^2 F\f$) | smallest eigenvalue |
+|---:|---:|---:|
+| 1 | \f$2.5\cdot 10^8\f$ | \f$1.0\cdot 10^{-8}\f$ |
+| 2 | \f$1.3\cdot 10^3\f$ | \f$4.0\cdot 10^{-4}\f$ |
+| 3 | \f$4.0\cdot 10^2\f$ | \f$1.5\cdot 10^{-3}\f$ |
+
+With three experiments, IBFGS from \f$\mathbf{z} = 0\f$ ends within \f$10^{-6}\f$ of
+\f$\mathbf{z}_{\mathrm{ref}} = (-3, -4, 19/6, 3, 5/6)\f$, where
+\f$1 + x + 5x^2 = \tfrac{19}{6} P_0 + 3 P_1 + \tfrac56 P_2\f$. There are no regularization and no
+constraints. Each experiment is solved by the library's SOR for the thesis' tridiagonal systems,
+and the adjoint by the same SOR on the transposed system.
 
 ## Reproduce
 

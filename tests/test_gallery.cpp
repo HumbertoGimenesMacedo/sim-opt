@@ -79,3 +79,12 @@ TEST_CASE("gallery: reaction", "[gallery]") {
     const Reaction p(o);
     checkProblem(p, o.zTrue, Vec(o.zTrue.size(), 0.0), Vec{0.2, 0.5, 0.1, 0.0, 0.3, 0.6, 0.2}, 1e-6);
 }
+
+// The ODE of the thesis with the leading coefficient fixed, a Legendre source and three experiments:
+// unique minimizer, condition number ~4e2 (the thesis form with one experiment: ~1e11)
+TEST_CASE("gallery: ode with three experiments", "[gallery]") {
+    OdeExperiments::Options o;
+    o.M = 63;
+    const OdeExperiments p(o);
+    checkProblem(p, o.zTrue, Vec(o.zTrue.size(), 0.0), Vec{-1.0, -2.0, 1.0, 1.0, 1.0}, 1e-6);
+}
