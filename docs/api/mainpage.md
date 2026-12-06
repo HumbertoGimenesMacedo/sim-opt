@@ -1,5 +1,7 @@
 # SimOpt API reference
 
+\image html banner_light.png width=100%
+
 **Inexact first-order methods with general directions for PDE/ODE-constrained optimization**:
 the reference implementation of the ARTEA gradient oracle and the IGDM-D descent framework from
 the doctoral thesis TD008/2026 (ITA/UNIFESP) and the article
@@ -8,9 +10,11 @@ the doctoral thesis TD008/2026 (ITA/UNIFESP) and the article
 This site documents the C++ library. For building, the command line, the results and how to
 cite, see the [repository on GitHub](https://github.com/HumbertoGimenesMacedo/sim-opt).
 
-![IBFGS recovering a boundary control of the 2-D Laplace equation](laplace_ibfgs.gif)
+\image html plume.gif "Finding the sources of a pollution plume: six emission rates recovered from 64 samples to 1e-9, while SimOpt sets the accuracy of every GMRES solve." width=100%
 
 ## Solve your own problem
+
+\image html workflow_light.png width=100%
 
 Write a plain type with your state and adjoint equations and your own solvers, check its adjoint
 gradient, and call simopt::minimize; the [tutorial](#tutorial) goes through it with a complete
@@ -27,11 +31,13 @@ struct MyProblem {                                    // satisfies simopt::Reduc
     void gradient(const simopt::Vec& z, const State& s, simopt::Vec& g) const;
 };
 
-auto result = simopt::minimize(MyProblem{...}, z0);   // IBFGS + ARTEA by default
+auto check  = simopt::checkGradient(MyProblem{...}, z);   // adjoint vs finite differences
+auto result = simopt::minimize(MyProblem{...}, z0);       // IBFGS + ARTEA by default
 ```
 
-The [gallery](#gallery) has five more problems written this way (a beam, a heat source, a plume,
-a conductivity and a reaction rate), with their solvers, adjoints and videos.
+The [gallery](#gallery) has six more problems written this way (a beam, a heat source, a plume,
+a conductivity, a reaction rate and the thesis ODE made identifiable), with their solvers,
+adjoints and videos.
 
 ## The idea in three steps
 
