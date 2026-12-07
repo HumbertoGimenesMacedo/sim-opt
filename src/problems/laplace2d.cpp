@@ -357,8 +357,8 @@ void Laplace2D::gradient(const Vec& /*z*/, const State& ws, Vec& g) const {
         const double pe = ws.dEdge[k] - ((k >= 1 && k <= M_) ? psiM[k] : 0.0);
         const double yk = k * h_;
         double pw = 1.0;
-        for (std::size_t d = 0; d < g.size(); ++d) {
-            g[d] += pw * pe;
+        for (double& gd : g) {
+            gd += pw * pe;
             pw *= yk;
         }
     }
@@ -397,7 +397,7 @@ Measurements Laplace2D::measurements() const {
     Measurements m;
     for (std::size_t i = 0; i < I_.size(); ++i) {
         m.index.push_back(I_[i]);
-        m.x.push_back((I_[i] / P_) * h_);
+        m.x.push_back(static_cast<double>(I_[i] / P_) * h_);  // row of the linear index
         m.y.push_back((I_[i] % P_) * h_);
         m.target.push_back(uStar_[i]);
     }

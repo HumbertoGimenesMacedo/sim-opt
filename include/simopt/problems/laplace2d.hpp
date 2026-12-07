@@ -70,7 +70,7 @@ public:
     explicit Laplace2D(Options opt);
 
     std::string name() const { return "laplace"; }
-    std::size_t designDim() const { return static_cast<std::size_t>(opt_.degree + 1); }
+    std::size_t designDim() const { return static_cast<std::size_t>(opt_.degree) + 1; }
     std::size_t stateDim() const { return static_cast<std::size_t>(P_) * P_; }
     State makeState() const;
 

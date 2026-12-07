@@ -3,6 +3,7 @@
 #include "simopt/app/config.hpp"
 
 #include <algorithm>
+#include <format>
 #include <map>
 #include <set>
 #include <ranges>
@@ -106,9 +107,9 @@ void checkObject(const json& obj, const std::string& path, const KeySet& allowed
             const std::size_t dd = editDistance(key, k);
             if (dd < bestD) bestD = dd, best = k;
         }
-        const std::string full = path.empty() ? key : path + "." + key;
-        std::string msg = "unknown configuration key '" + full + "'";
-        if (!best.empty()) msg += " (did you mean '" + (path.empty() ? best : path + "." + best) + "'?)";
+        const std::string prefix = path.empty() ? std::string() : path + ".";
+        std::string msg = std::format("unknown configuration key '{}{}'", prefix, key);
+        if (!best.empty()) msg += std::format(" (did you mean '{}{}'?)", prefix, best);
         throw ConfigError(msg);
     }
 }

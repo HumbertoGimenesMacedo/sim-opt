@@ -44,7 +44,7 @@ using instrument::StopReason;
 
 Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step,
              StoppingRule stop, const instrument::EventBus* bus)
-    : oracle_(oracle), dir_(std::move(direction)), step_(step), stop_(stop), bus_(bus) {
+    : oracle_(oracle), dir_(std::move(direction)), step_(std::move(step)), stop_(stop), bus_(bus) {
     require(dir_ != nullptr, "igdmd: direction rule required");
     require(step_.kind == StepRule::Kind::Theory || step_.t > 0, "igdmd: step size must be > 0");
     require(step_.kind != StepRule::Kind::Theory || (step_.theta > 0 && step_.factor > 0),
