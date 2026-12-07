@@ -3,7 +3,7 @@
 # The theme (doxygen-awesome-css) is fetched by the workflow into build/doxygen-awesome-css.
 
 PROJECT_NAME           = SimOpt
-PROJECT_NUMBER         = 2.0.0
+PROJECT_NUMBER         = 3.0.0
 PROJECT_BRIEF          = "Inexact first-order methods for PDE/ODE-constrained optimization"
 OUTPUT_DIRECTORY       = build/docs
 CREATE_SUBDIRS         = NO
