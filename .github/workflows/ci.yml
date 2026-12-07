@@ -110,7 +110,7 @@ jobs:
             mingw-w64-ucrt-x86_64-nanobind
             git
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=ON -DSIMOPT_BUILD_PYTHON=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=ON -DSIMOPT_BUILD_PYTHON=ON -DPython_EXECUTABLE=/ucrt64/bin/python.exe
       - name: Build
         run: cmake --build build -j 4
       - name: Tests (C++ and the Python module)

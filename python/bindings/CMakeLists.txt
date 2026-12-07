@@ -1,5 +1,10 @@
 # The Python module simopt._simopt (nanobind). nanobind is taken from the Python environment
 # (pip install nanobind), from nanobind_DIR, or fetched from GitHub.
+# On Windows FindPython looks in the registry first; prefer the interpreter on PATH (the one the
+# module is built for, e.g. MSYS2's), unless the caller chose otherwise
+if(NOT DEFINED Python_FIND_REGISTRY)
+  set(Python_FIND_REGISTRY LAST)
+endif()
 find_package(Python 3.9 REQUIRED COMPONENTS Interpreter Development.Module)
 
 if(NOT nanobind_DIR AND NOT nanobind_ROOT)
