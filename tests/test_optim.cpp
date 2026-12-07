@@ -10,9 +10,9 @@
 #include "simopt/optim/igdmd.hpp"
 #include "simopt/oracle/artea.hpp"
 #include "simopt/oracle/curvature.hpp"
-#include "simopt/tools.hpp"
 #include "simopt/problems/laplace2d.hpp"
 #include "simopt/problems/second_order_ode.hpp"
+#include "simopt/tools.hpp"
 
 using namespace simopt;
 using namespace simopt::optim;
@@ -45,7 +45,8 @@ struct Fixed final : DirectionRule {
 
 TEST_CASE("BFGS: secant equation H+ y = s and SPD after each accepted update", "[optim][bfgs]") {
     Bfgs b(3, BfgsOptions{});
-    const Vec pairs[3][2] = {{{1, 0.5, -0.2}, {2, 0.3, 0.1}}, {{-0.3, 1, 0.4}, {0.1, 1.5, 0.6}}, {{0.2, -0.1, 1}, {0.3, 0.2, 2.2}}};
+    const Vec pairs[3][2] = {
+        {{1, 0.5, -0.2}, {2, 0.3, 0.1}}, {{-0.3, 1, 0.4}, {0.1, 1.5, 0.6}}, {{0.2, -0.1, 1}, {0.3, 0.2, 2.2}}};
     for (const auto& pr : pairs) {
         b.observe(pr[0], pr[1], {1.0, 1.0, 0.0});
         const Vec Hy = b.inverseHessian() * pr[1];
@@ -117,8 +118,8 @@ TEST_CASE("H.8: the test after normalization accepts good directions of any scal
     // test measures only the angle and accepts it.
     const Vec g = {1.0, 1e-3};
     const Vec d = {-1e-4, -1e-5};
-    for (auto [test, expectFallback] : {std::pair{H8Params::TestPoint::AfterLength, false},
-                                        std::pair{H8Params::TestPoint::BeforeLength, true}}) {
+    for (auto [test, expectFallback] :
+         {std::pair{H8Params::TestPoint::AfterLength, false}, std::pair{H8Params::TestPoint::BeforeLength, true}}) {
         auto inner = std::make_unique<Fixed>();
         inner->d = d;
         H8Params p;

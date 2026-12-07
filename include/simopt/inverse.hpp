@@ -61,7 +61,9 @@ struct DiscrepancyResult {
     int chosen = -1;                    ///< index of the first step with residual <= tau delta
     bool found = false;
     double target = oracle::kNaN;       ///< tau delta
-    const DiscrepancyStep& step() const { return path.at(static_cast<std::size_t>(chosen < 0 ? path.size() - 1 : chosen)); }
+    const DiscrepancyStep& step() const {
+        return path.at(static_cast<std::size_t>(chosen < 0 ? path.size() - 1 : chosen));
+    }
     double alpha() const { return step().alpha; }
     const Vec& z() const { return step().result.z(); }
 };

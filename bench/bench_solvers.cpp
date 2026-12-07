@@ -37,8 +37,8 @@ Timing timeIt(Solve&& solve, double budget) {
 }
 
 void print(const char* what, int M, double unknowns, const Timing& t) {
-    std::printf("%-34s M=%4d  %10.3f ms/solve  %9.0f it/solve  %7.3f ns/(it*unknown)\n", what, M,
-                1e3 * t.seconds, t.iters, 1e9 * t.seconds / (t.iters * unknowns));
+    std::printf("%-34s M=%4d  %10.3f ms/solve  %9.0f it/solve  %7.3f ns/(it*unknown)\n", what, M, 1e3 * t.seconds,
+                t.iters, 1e9 * t.seconds / (t.iters * unknowns));
 }
 
 }  // namespace
@@ -54,15 +54,21 @@ int main(int argc, char** argv) {
         SecondOrderOde p(o);
         auto ws = p.makeState();
         const Vec z = o.zRef;
-        print("ODE state   (SOR, cold)", M, M, timeIt([&] {
-                  p.resetWarmStart(ws, Equation::State);
-                  return p.solveState(z, ctl, ws);
-              }, budget));
+        print("ODE state   (SOR, cold)", M, M,
+              timeIt(
+                  [&] {
+                      p.resetWarmStart(ws, Equation::State);
+                      return p.solveState(z, ctl, ws);
+                  },
+                  budget));
         p.solveState(z, ctl, ws);
-        print("ODE adjoint (SOR, cold)", M, M, timeIt([&] {
-                  p.resetWarmStart(ws, Equation::Adjoint);
-                  return p.solveAdjoint(z, ctl, ws);
-              }, budget));
+        print("ODE adjoint (SOR, cold)", M, M,
+              timeIt(
+                  [&] {
+                      p.resetWarmStart(ws, Equation::Adjoint);
+                      return p.solveAdjoint(z, ctl, ws);
+                  },
+                  budget));
     }
     for (int M : {32, 64, 128}) {
         Laplace2D::Options o;
@@ -71,10 +77,13 @@ int main(int argc, char** argv) {
         {
             Laplace2D p(o);
             auto ws = p.makeState();
-            print("Laplace state (AF1, cold)", M, double(M) * M, timeIt([&] {
-                      p.resetWarmStart(ws, Equation::State);
-                      return p.solveState(z, ctl, ws);
-                  }, budget));
+            print("Laplace state (AF1, cold)", M, double(M) * M,
+                  timeIt(
+                      [&] {
+                          p.resetWarmStart(ws, Equation::State);
+                          return p.solveState(z, ctl, ws);
+                      },
+                      budget));
         }
         for (int m : {2, 3, 4, 6, 8})
             for (auto ro : {linalg::GmresRestart::Reorth::Always, linalg::GmresRestart::Reorth::Selective}) {
@@ -85,11 +94,14 @@ int main(int argc, char** argv) {
                 auto ws = p.makeState();
                 p.solveState(z, ctl, ws);
                 const std::string name = "Laplace adjoint GMRES(" + std::to_string(m) + ") " +
-                                         (ro == linalg::GmresRestart::Reorth::Always ? "MGS2" : "DGKS");
-                print(name.c_str(), M, double(M) * (M + 2), timeIt([&] {
-                          p.resetWarmStart(ws, Equation::Adjoint);
-                          return p.solveAdjoint(z, ctl, ws);
-                      }, budget));
+                    (ro == linalg::GmresRestart::Reorth::Always ? "MGS2" : "DGKS");
+                print(name.c_str(), M, double(M) * (M + 2),
+                      timeIt(
+                          [&] {
+                              p.resetWarmStart(ws, Equation::Adjoint);
+                              return p.solveAdjoint(z, ctl, ws);
+                          },
+                          budget));
             }
     }
     return 0;

@@ -33,19 +33,25 @@ void registerGallery() {
     }
     {
         const HeatSource::Options d;
-        registerProblem({"heat_source",
-                         {{"N", d.N}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
-                         {std::log(0.2), 0.5, 0.5, std::log(0.15)},
-                         [](const json& s) {
-                             return own(HeatSource({s.at("N").get<int>(), s.at("sensors").get<int>(), s.at("z_true").get<Vec>()}));
-                         },
-                         true});
+        registerProblem(
+            {"heat_source",
+             {{"N", d.N}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
+             {std::log(0.2), 0.5, 0.5, std::log(0.15)},
+             [](const json& s) {
+                 return own(HeatSource({s.at("N").get<int>(), s.at("sensors").get<int>(), s.at("z_true").get<Vec>()}));
+             },
+             true});
     }
     {
         const Plume::Options d;
         registerProblem({"plume",
-                         {{"N", d.N}, {"eps", d.eps}, {"wind", {d.wx, d.wy}}, {"width", d.width}, {"sensors", d.sensors},
-                          {"z_true", d.zTrue}, {"restart", d.restart}},
+                         {{"N", d.N},
+                          {"eps", d.eps},
+                          {"wind", {d.wx, d.wy}},
+                          {"width", d.width},
+                          {"sensors", d.sensors},
+                          {"z_true", d.zTrue},
+                          {"restart", d.restart}},
                          zeros(d.zTrue.size()),
                          [](const json& s) {
                              Plume::Options o;
@@ -63,27 +69,28 @@ void registerGallery() {
     }
     {
         const Conductivity::Options d;
-        registerProblem({"conductivity",
-                         {{"N", d.N}, {"source", d.source}, {"flux", d.flux}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
-                         zeros(d.zTrue.size()),
-                         [](const json& s) {
-                             return own(Conductivity({s.at("N").get<int>(), s.at("source").get<double>(),
-                                                      s.at("flux").get<double>(), s.at("sensors").get<int>(),
-                                                      s.at("z_true").get<Vec>()}));
-                         },
-                         true});
+        registerProblem(
+            {"conductivity",
+             {{"N", d.N}, {"source", d.source}, {"flux", d.flux}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
+             zeros(d.zTrue.size()),
+             [](const json& s) {
+                 return own(
+                     Conductivity({s.at("N").get<int>(), s.at("source").get<double>(), s.at("flux").get<double>(),
+                                   s.at("sensors").get<int>(), s.at("z_true").get<Vec>()}));
+             },
+             true});
     }
     {
         const Reaction::Options d;
-        registerProblem({"reaction",
-                         {{"M", d.M}, {"eps", d.eps}, {"source", d.source}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
-                         zeros(d.zTrue.size()),
-                         [](const json& s) {
-                             return own(Reaction({s.at("M").get<int>(), s.at("eps").get<double>(),
-                                                  s.at("source").get<double>(), s.at("sensors").get<int>(),
-                                                  s.at("z_true").get<Vec>()}));
-                         },
-                         true});
+        registerProblem(
+            {"reaction",
+             {{"M", d.M}, {"eps", d.eps}, {"source", d.source}, {"sensors", d.sensors}, {"z_true", d.zTrue}},
+             zeros(d.zTrue.size()),
+             [](const json& s) {
+                 return own(Reaction({s.at("M").get<int>(), s.at("eps").get<double>(), s.at("source").get<double>(),
+                                      s.at("sensors").get<int>(), s.at("z_true").get<Vec>()}));
+             },
+             true});
     }
     {
         const OdeExperiments::Options d;

@@ -90,11 +90,14 @@ namespace {
 using problems::Problem;
 using json = app::json;
 
-nb::object toNumpy(const Vec& v) { return nb::steal(nb::detail::make_caster<Vec>::from_cpp(v, nb::rv_policy::move, nullptr)); }
+nb::object toNumpy(const Vec& v) {
+    return nb::steal(nb::detail::make_caster<Vec>::from_cpp(v, nb::rv_policy::move, nullptr));
+}
 
 Vec toVec(nb::handle h, const char* what) {
     nb::detail::make_caster<Vec> c;
-    if (!c.from_python(h, 0, nullptr)) throw nb::type_error((std::string(what) + ": expected a 1-D sequence of numbers").c_str());
+    if (!c.from_python(h, 0, nullptr))
+        throw nb::type_error((std::string(what) + ": expected a 1-D sequence of numbers").c_str());
     return std::move(c.value);
 }
 
@@ -285,8 +288,10 @@ private:
         } else {
             rep.residual = nb::cast<double>(r);
         }
-        if (!std::isfinite(rep.residual)) rep.status = SolveStatus::Diverged;
-        else if (!(rep.residual < ctl.tol)) rep.status = SolveStatus::MaxIterations;
+        if (!std::isfinite(rep.residual))
+            rep.status = SolveStatus::Diverged;
+        else if (!(rep.residual < ctl.tol))
+            rep.status = SolveStatus::MaxIterations;
         return rep;
     }
 
@@ -396,7 +401,12 @@ Result runMinimizer(Minimizer& m, const Vec& z0, nb::object callback, int every)
             },
             every);
     }
-    m.onIteration([](const IterationEvent&) { checkSignals(); return true; }, 1024);
+    m.onIteration(
+        [](const IterationEvent&) {
+            checkSignals();
+            return true;
+        },
+        1024);
     nb::gil_scoped_release release;
     return m.run(z0);
 }
@@ -404,8 +414,9 @@ Result runMinimizer(Minimizer& m, const Vec& z0, nb::object callback, int every)
 Result minimizePy(nb::handle problem, const Vec& z0, std::optional<Options> options, nb::object callback, int every) {
     auto p = asProblem(problem);
     if (z0.size() != p->designDim())
-        throw nb::value_error(("z0 has " + std::to_string(z0.size()) + " entries, the problem " +
-                               std::to_string(p->designDim())).c_str());
+        throw nb::value_error(
+            ("z0 has " + std::to_string(z0.size()) + " entries, the problem " + std::to_string(p->designDim()))
+                .c_str());
     Minimizer m(p, options.value_or(Options::ibfgs()));
     // the callback (a Python object) is released with the GIL held, when m goes out of scope
     return runMinimizer(m, z0, std::move(callback), every);
@@ -452,14 +463,18 @@ NB_MODULE(_simopt, m) {
         .value("MaxIterations", SolveStatus::MaxIterations)
         .value("Stagnated", SolveStatus::Stagnated)
         .value("Diverged", SolveStatus::Diverged);
-    nb::class_<SolveReport>(m, "SolveReport", "What a state or adjoint solve reports: the final residual 2-norm and the work.")
+    nb::class_<SolveReport>(m, "SolveReport",
+                            "What a state or adjoint solve reports: the final residual 2-norm and the work.")
         .def(nb::init<>())
-        .def("__init__", [](SolveReport* r, double residual, long iters, double work) {
-            new (r) SolveReport{};
-            r->residual = residual;
-            r->iters = iters;
-            r->work = work;
-        }, "residual"_a, "iterations"_a = 0, "work"_a = 0.0)
+        .def(
+            "__init__",
+            [](SolveReport* r, double residual, long iters, double work) {
+                new (r) SolveReport{};
+                r->residual = residual;
+                r->iters = iters;
+                r->work = work;
+            },
+            "residual"_a, "iterations"_a = 0, "work"_a = 0.0)
         .def_rw("residual", &SolveReport::residual)
         .def_rw("initial_residual", &SolveReport::initialResidual)
         .def_rw("iterations", &SolveReport::iters)
@@ -551,8 +566,10 @@ NB_MODULE(_simopt, m) {
         .def_rw("reset_after_fallbacks", &optim::BfgsOptions::resetAfterFallbacks);
     nb::class_<optim::H8Params>(m, "H8Params")
         .def(nb::init<>())
-        .def("__init__", [](optim::H8Params* h, double c1p, double c2p) { new (h) optim::H8Params{.c1p = c1p, .c2p = c2p}; },
-             "c1p"_a, "c2p"_a)
+        .def(
+            "__init__",
+            [](optim::H8Params* h, double c1p, double c2p) { new (h) optim::H8Params{.c1p = c1p, .c2p = c2p}; },
+            "c1p"_a, "c2p"_a)
         .def_rw("c1p", &optim::H8Params::c1p)
         .def_rw("c2p", &optim::H8Params::c2p)
         .def_rw("c3", &optim::H8Params::c3);
@@ -560,7 +577,8 @@ NB_MODULE(_simopt, m) {
         .def(nb::init<>())
         .def_rw("kind", &DirectionOptions::kind)
         .def_rw("bfgs", &DirectionOptions::bfgs)
-        .def_rw("h8", &DirectionOptions::h8, "H.8 constants; None: c1' = c2' = 1 for steepest descent, c1' = 0.8, c2' = 1 otherwise");
+        .def_rw("h8", &DirectionOptions::h8,
+                "H.8 constants; None: c1' = c2' = 1 for steepest descent, c1' = 0.8, c2' = 1 otherwise");
     nb::class_<StepOptions>(m, "StepOptions")
         .def(nb::init<>())
         .def_rw("kind", &StepOptions::kind)
@@ -603,7 +621,7 @@ NB_MODULE(_simopt, m) {
         .def_ro("fallback", &Iterate::fallback)
         .def("__repr__", [](const Iterate& i) {
             return "Iterate(k=" + std::to_string(i.k) + ", objective=" + std::to_string(i.objective) +
-                   ", grad_norm=" + std::to_string(i.gradNorm) + ")";
+                ", grad_norm=" + std::to_string(i.gradNorm) + ")";
         });
     nb::class_<Result>(m, "Result")
         .def_prop_ro("z", [](const Result& r) { return r.summary.z; })
@@ -629,21 +647,22 @@ NB_MODULE(_simopt, m) {
         .def_ro("oracle", &Result::oracle)
         .def_ro("gamma", &Result::gamma)
         .def_ro("direction", &Result::direction)
-        .def_prop_ro("warnings", [](const Result& r) {
-            nb::list l;
-            for (const auto& w : r.warnings) l.append(nb::str(w.c_str()));
-            return l;
-        })
+        .def_prop_ro("warnings",
+                     [](const Result& r) {
+                         nb::list l;
+                         for (const auto& w : r.warnings) l.append(nb::str(w.c_str()));
+                         return l;
+                     })
         .def("__repr__", [](const Result& r) {
             return std::string("Result(stop='") + instrument::toString(r.summary.reason) +
-                   "', iterations=" + std::to_string(r.summary.iterations) +
-                   ", objective=" + std::to_string(r.summary.objective) +
-                   ", grad_norm=" + std::to_string(r.summary.gradNorm) + ")";
+                "', iterations=" + std::to_string(r.summary.iterations) +
+                ", objective=" + std::to_string(r.summary.objective) +
+                ", grad_norm=" + std::to_string(r.summary.gradNorm) + ")";
         });
 
     // ---- problems ----
-    nb::class_<problems::Problem>(m, "Problem",
-                                  "A problem as the engine sees it: built by simopt.problem(), simopt.wrap(), simopt.tikhonov().")
+    nb::class_<problems::Problem>(
+        m, "Problem", "A problem as the engine sees it: built by simopt.problem(), simopt.wrap(), simopt.tikhonov().")
         .def_prop_ro("name", &problems::Problem::name)
         .def_prop_ro("design_dim", &problems::Problem::designDim)
         .def_prop_ro("state_dim", &problems::Problem::stateDim)
@@ -654,8 +673,10 @@ NB_MODULE(_simopt, m) {
         .def("measurements", &measurementsDict, "index, x, y and target (the data) of the misfit")
         .def("set_data", &problems::Problem::setData, "data"_a,
              "replace the data (same size as measurements()['target']); False if the problem does not support it")
-        .def("error_constants", [](const problems::Problem& p, const Vec& z) { return constantsDict(p.errorConstants(z)); },
-             "z"_a, "constants of the gradient-error bound at z (certified gamma), or None")
+        .def(
+            "error_constants",
+            [](const problems::Problem& p, const Vec& z) { return constantsDict(p.errorConstants(z)); }, "z"_a,
+            "constants of the gradient-error bound at z (certified gamma), or None")
         .def("__repr__", [](const problems::Problem& p) {
             return "Problem('" + p.name() + "', design_dim=" + std::to_string(p.designDim()) + ")";
         });
@@ -664,17 +685,23 @@ NB_MODULE(_simopt, m) {
           "A built-in problem by name (ode, laplace and the gallery: beam, heat_source, plume, conductivity,\n"
           "reaction, ode_experiments), with the parameters of its configuration section as keywords,\n"
           "e.g. simopt.problem('conductivity', z_true=[...]).");
-    m.def("problem_types", []() {
-        nb::list l;
-        for (const auto& n : app::problemTypeNames()) l.append(nb::str(n.c_str()));
-        return l;
-    }, "names accepted by problem()");
-    m.def("problem_defaults", [](const std::string& type) { return fromJson(problemDefaults(type).at("problem")); }, "type"_a,
-          "the parameters of a built-in problem with their default values");
-    m.def("default_z0", [](const std::string& type) { return problemDefaults(type).at("z0").get<Vec>(); }, "type"_a,
-          "the starting point of a built-in problem used by the command line");
-    m.def("wrap", [](nb::handle obj) { return asProblem(obj); }, "problem"_a,
-          "A Python object following the problem protocol as a simopt.Problem (minimize() wraps it on the fly).");
+    m.def(
+        "problem_types",
+        []() {
+            nb::list l;
+            for (const auto& n : app::problemTypeNames()) l.append(nb::str(n.c_str()));
+            return l;
+        },
+        "names accepted by problem()");
+    m.def(
+        "problem_defaults", [](const std::string& type) { return fromJson(problemDefaults(type).at("problem")); },
+        "type"_a, "the parameters of a built-in problem with their default values");
+    m.def(
+        "default_z0", [](const std::string& type) { return problemDefaults(type).at("z0").get<Vec>(); }, "type"_a,
+        "the starting point of a built-in problem used by the command line");
+    m.def(
+        "wrap", [](nb::handle obj) { return asProblem(obj); }, "problem"_a,
+        "A Python object following the problem protocol as a simopt.Problem (minimize() wraps it on the fly).");
 
     // ---- minimize ----
     m.def("minimize", &minimizePy, "problem"_a, "z0"_a, "options"_a = nb::none(), "callback"_a = nb::none(),
@@ -719,27 +746,42 @@ NB_MODULE(_simopt, m) {
         .def_ro("zeta", &StepBound::zeta)
         .def_ro("t_max", &StepBound::tMax);
 
-    m.def("check_gradient", [](nb::handle p, const Vec& z, double tol, double relStep) {
-        auto q = asProblem(p);
-        return checkGradient(*q, z, tol, relStep);
-    }, "problem"_a, "z"_a, "tol"_a = 1e-12, "rel_step"_a = 1e-6, "adjoint gradient vs central differences of F");
-    m.def("taylor_test", [](nb::handle p, const Vec& z, const Vec& v, double eps0, int levels, double tol) {
-        auto q = asProblem(p);
-        return taylorTest(*q, z, v, eps0, levels, tol);
-    }, "problem"_a, "z"_a, "direction"_a = Vec{}, "eps0"_a = 1e-1, "levels"_a = 12, "tol"_a = 1e-12,
-       "Taylor test: |F(z + eps v) - F(z) - eps grad F(z)'v| must decrease as eps^2");
-    m.def("reference_gradient", [](nb::handle p, const Vec& z, double tol) {
-        auto q = asProblem(p);
-        return referenceGradient(*q, z, tol);
-    }, "problem"_a, "z"_a, "tol"_a = 1e-11, "F(z) and its exact gradient (direct solver when available)");
-    m.def("estimate_curvature", [](nb::handle p, const Vec& z, double tol, double relStep) {
-        auto q = asProblem(p);
-        return estimateCurvature(*q, z, tol, relStep);
-    }, "problem"_a, "z"_a, "tol"_a = 1e-11, "rel_step"_a = 1e-4, "Hessian by differences of gradients, spectrum, L");
-    m.def("admissible_step", [](nb::handle p, const Vec& z, std::optional<Options> o) {
-        auto q = asProblem(p);
-        return admissibleStep(*q, z, o.value_or(Options{}));
-    }, "problem"_a, "z"_a, "options"_a = nb::none(), "the H.13 bound t <= factor / L on a constant step at z");
+    m.def(
+        "check_gradient",
+        [](nb::handle p, const Vec& z, double tol, double relStep) {
+            auto q = asProblem(p);
+            return checkGradient(*q, z, tol, relStep);
+        },
+        "problem"_a, "z"_a, "tol"_a = 1e-12, "rel_step"_a = 1e-6, "adjoint gradient vs central differences of F");
+    m.def(
+        "taylor_test",
+        [](nb::handle p, const Vec& z, const Vec& v, double eps0, int levels, double tol) {
+            auto q = asProblem(p);
+            return taylorTest(*q, z, v, eps0, levels, tol);
+        },
+        "problem"_a, "z"_a, "direction"_a = Vec{}, "eps0"_a = 1e-1, "levels"_a = 12, "tol"_a = 1e-12,
+        "Taylor test: |F(z + eps v) - F(z) - eps grad F(z)'v| must decrease as eps^2");
+    m.def(
+        "reference_gradient",
+        [](nb::handle p, const Vec& z, double tol) {
+            auto q = asProblem(p);
+            return referenceGradient(*q, z, tol);
+        },
+        "problem"_a, "z"_a, "tol"_a = 1e-11, "F(z) and its exact gradient (direct solver when available)");
+    m.def(
+        "estimate_curvature",
+        [](nb::handle p, const Vec& z, double tol, double relStep) {
+            auto q = asProblem(p);
+            return estimateCurvature(*q, z, tol, relStep);
+        },
+        "problem"_a, "z"_a, "tol"_a = 1e-11, "rel_step"_a = 1e-4, "Hessian by differences of gradients, spectrum, L");
+    m.def(
+        "admissible_step",
+        [](nb::handle p, const Vec& z, std::optional<Options> o) {
+            auto q = asProblem(p);
+            return admissibleStep(*q, z, o.value_or(Options{}));
+        },
+        "problem"_a, "z"_a, "options"_a = nb::none(), "the H.13 bound t <= factor / L on a constant step at z");
 
     // ---- noisy data and regularization ----
     nb::class_<NoisyData>(m, "NoisyData")
@@ -748,75 +790,96 @@ NB_MODULE(_simopt, m) {
         .def_ro("level", &NoisyData::level)
         .def_ro("delta", &NoisyData::delta)
         .def_ro("seed", &NoisyData::seed);
-    m.def("add_noise", [](nb::handle p, double level, std::uint64_t seed) {
-        auto q = asProblem(p);
-        return addNoise(*q, level, seed);
-    }, "problem"_a, "level"_a, "seed"_a = 1,
-       "Gaussian noise sigma * max|d| * N(0, 1) on the data of the problem (same samples for a seed on every platform)");
-    m.def("data_residual", [](nb::handle p, const Vec& z, double tol) {
-        auto q = asProblem(p);
-        return dataResidual(*q, z, tol);
-    }, "problem"_a, "z"_a, "tol"_a = 1e-12, "||P u(z) - d||_2");
-    m.def("tikhonov", [](nb::handle p, double alpha, const std::string& op, std::optional<Vec> prior) {
-        problems::TikhonovOptions t;
-        t.alpha = alpha;
-        if (op == "identity") t.op = problems::TikhonovOptions::Operator::Identity;
-        else if (op == "first_difference") t.op = problems::TikhonovOptions::Operator::FirstDifference;
-        else throw nb::value_error("operator must be 'identity' or 'first_difference'");
-        if (prior) t.prior = *prior;
-        return problems::tikhonov(asProblem(p), std::move(t));
-    }, "problem"_a, "alpha"_a, "operator"_a = "identity", "prior"_a = nb::none(),
-       "F(z) + alpha ||L (z - prior)||^2 with L = I or first differences (certified gamma still holds)");
+    m.def(
+        "add_noise",
+        [](nb::handle p, double level, std::uint64_t seed) {
+            auto q = asProblem(p);
+            return addNoise(*q, level, seed);
+        },
+        "problem"_a, "level"_a, "seed"_a = 1,
+        "Gaussian noise sigma * max|d| * N(0, 1) on the data of the problem (same samples for a seed on every "
+        "platform)");
+    m.def(
+        "data_residual",
+        [](nb::handle p, const Vec& z, double tol) {
+            auto q = asProblem(p);
+            return dataResidual(*q, z, tol);
+        },
+        "problem"_a, "z"_a, "tol"_a = 1e-12, "||P u(z) - d||_2");
+    m.def(
+        "tikhonov",
+        [](nb::handle p, double alpha, const std::string& op, std::optional<Vec> prior) {
+            problems::TikhonovOptions t;
+            t.alpha = alpha;
+            if (op == "identity")
+                t.op = problems::TikhonovOptions::Operator::Identity;
+            else if (op == "first_difference")
+                t.op = problems::TikhonovOptions::Operator::FirstDifference;
+            else
+                throw nb::value_error("operator must be 'identity' or 'first_difference'");
+            if (prior) t.prior = *prior;
+            return problems::tikhonov(asProblem(p), std::move(t));
+        },
+        "problem"_a, "alpha"_a, "operator"_a = "identity", "prior"_a = nb::none(),
+        "F(z) + alpha ||L (z - prior)||^2 with L = I or first differences (certified gamma still holds)");
     nb::class_<DiscrepancyStep>(m, "DiscrepancyStep")
         .def_ro("alpha", &DiscrepancyStep::alpha)
         .def_ro("residual", &DiscrepancyStep::residual)
         .def_ro("start", &DiscrepancyStep::start)
         .def_ro("result", &DiscrepancyStep::result);
     nb::class_<DiscrepancyResult>(m, "DiscrepancyResult")
-        .def_prop_ro("path", [](nb::handle self) {
-            const auto& r = nb::cast<const DiscrepancyResult&>(self);
-            nb::list l;
-            for (const auto& s : r.path) l.append(nb::cast(&s, nb::rv_policy::reference_internal, self));
-            return l;
-        })
+        .def_prop_ro("path",
+                     [](nb::handle self) {
+                         const auto& r = nb::cast<const DiscrepancyResult&>(self);
+                         nb::list l;
+                         for (const auto& s : r.path) l.append(nb::cast(&s, nb::rv_policy::reference_internal, self));
+                         return l;
+                     })
         .def_ro("chosen", &DiscrepancyResult::chosen)
         .def_ro("found", &DiscrepancyResult::found)
         .def_ro("target", &DiscrepancyResult::target)
         .def_prop_ro("alpha", &DiscrepancyResult::alpha)
         .def_prop_ro("z", [](const DiscrepancyResult& r) { return r.z(); })
         .def_prop_ro("result", [](const DiscrepancyResult& r) { return r.step().result; });
-    m.def("discrepancy_principle",
-          [](nb::handle p, const Vec& z0, double delta, double tau, double alpha0, double factor, int maxSteps,
-             const std::string& op, std::optional<Vec> prior, bool continuation, std::optional<Options> o) {
-              DiscrepancyOptions d;
-              d.delta = delta;
-              d.tau = tau;
-              d.alpha0 = alpha0;
-              d.factor = factor;
-              d.maxSteps = maxSteps;
-              d.continuation = continuation;
-              if (op == "identity") d.regularization.op = problems::TikhonovOptions::Operator::Identity;
-              else if (op == "first_difference") d.regularization.op = problems::TikhonovOptions::Operator::FirstDifference;
-              else throw nb::value_error("operator must be 'identity' or 'first_difference'");
-              d.regularization.prior = prior ? *prior : z0;
-              auto q = asProblem(p);
-              nb::gil_scoped_release release;
-              return discrepancyPrinciple(q, z0, d, o.value_or(Options{}));
-          },
-          "problem"_a, "z0"_a, "delta"_a, "tau"_a = 1.1, "alpha0"_a = 1.0, "factor"_a = 0.5, "max_steps"_a = 40,
-          "operator"_a = "identity", "prior"_a = nb::none(), "continuation"_a = true, "options"_a = nb::none(),
-          "Morozov's alpha: the largest of alpha0, alpha0*factor, ... whose Tikhonov minimizer satisfies\n"
-          "||P u(z_alpha) - d||_2 <= tau * delta (prior: z0 unless given).");
+    m.def(
+        "discrepancy_principle",
+        [](nb::handle p, const Vec& z0, double delta, double tau, double alpha0, double factor, int maxSteps,
+           const std::string& op, std::optional<Vec> prior, bool continuation, std::optional<Options> o) {
+            DiscrepancyOptions d;
+            d.delta = delta;
+            d.tau = tau;
+            d.alpha0 = alpha0;
+            d.factor = factor;
+            d.maxSteps = maxSteps;
+            d.continuation = continuation;
+            if (op == "identity")
+                d.regularization.op = problems::TikhonovOptions::Operator::Identity;
+            else if (op == "first_difference")
+                d.regularization.op = problems::TikhonovOptions::Operator::FirstDifference;
+            else
+                throw nb::value_error("operator must be 'identity' or 'first_difference'");
+            d.regularization.prior = prior ? *prior : z0;
+            auto q = asProblem(p);
+            nb::gil_scoped_release release;
+            return discrepancyPrinciple(q, z0, d, o.value_or(Options{}));
+        },
+        "problem"_a, "z0"_a, "delta"_a, "tau"_a = 1.1, "alpha0"_a = 1.0, "factor"_a = 0.5, "max_steps"_a = 40,
+        "operator"_a = "identity", "prior"_a = nb::none(), "continuation"_a = true, "options"_a = nb::none(),
+        "Morozov's alpha: the largest of alpha0, alpha0*factor, ... whose Tikhonov minimizer satisfies\n"
+        "||P u(z_alpha) - d||_2 <= tau * delta (prior: z0 unless given).");
 
     // ---- the command-line configuration layer ----
     m.def("run", &runConfig, "config"_a = nb::none(), "overrides"_a = nb::none(), "verbose"_a = false,
           "Run a configuration as `simopt run` does (dict in the JSON format of configs/, overrides as\n"
           "'a.b=value' strings) and return the run record (the contents of run.json). Writes the run\n"
           "directory only if output.dir is set.");
-    m.def("resolve", [](nb::handle config, nb::object overrides) {
-        std::vector<std::string> ov;
-        if (!overrides.is_none())
-            for (nb::handle h : overrides) ov.push_back(nb::cast<std::string>(h));
-        return fromJson(app::resolve(config.is_none() ? json::object() : toJson(config), ov));
-    }, "config"_a = nb::none(), "overrides"_a = nb::none(), "the fully resolved configuration (presets merged)");
+    m.def(
+        "resolve",
+        [](nb::handle config, nb::object overrides) {
+            std::vector<std::string> ov;
+            if (!overrides.is_none())
+                for (nb::handle h : overrides) ov.push_back(nb::cast<std::string>(h));
+            return fromJson(app::resolve(config.is_none() ? json::object() : toJson(config), ov));
+        },
+        "config"_a = nb::none(), "overrides"_a = nb::none(), "the fully resolved configuration (presets merged)");
 }

@@ -7,8 +7,8 @@
 /// State and adjoint equations are solved by SOR with the relaxation factor of eq. (2.48).
 #pragma once
 
-#include "simopt/linalg/sor.hpp"
 #include <limits>
+#include "simopt/linalg/sor.hpp"
 
 #include "simopt/problems/problem.hpp"
 
@@ -37,7 +37,8 @@ public:
 
     /// Everything a solve mutates (the problem itself is immutable and reentrant).
     struct State {
-        explicit State(int P) : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0), lu(3 * static_cast<std::size_t>(P), 0.0) {}
+        explicit State(int P)
+            : u(P, 0.0), y(P, 0.0), f(P, 0.0), d(P, 0.0), c(P, 0.0), lu(3 * static_cast<std::size_t>(P), 0.0) {}
         Vec u;        ///< state (with Dirichlet values)
         Vec y;        ///< interior adjoint psi_1..psi_M, y[0] = y[M+1] = 0
         Vec f;        ///< state right-hand side p(x_j)

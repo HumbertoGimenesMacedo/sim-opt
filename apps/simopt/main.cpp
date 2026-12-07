@@ -75,8 +75,10 @@ int main(int argc, char** argv) {
         for (std::size_t i = 2; i < a.size(); ++i) {
             if (a[i] == "--set" && i + 1 < a.size()) overrides.push_back(a[++i]);
             // the directory is passed as a JSON string, so backslashes and quotes survive
-            else if (a[i] == "--out" && i + 1 < a.size()) overrides.push_back("output.dir=" + json(a[++i]).dump());
-            else if (a[i] == "--quiet") quiet = true;
+            else if (a[i] == "--out" && i + 1 < a.size())
+                overrides.push_back("output.dir=" + json(a[++i]).dump());
+            else if (a[i] == "--quiet")
+                quiet = true;
             else {
                 std::println(stderr, "unknown argument: {}", a[i]);
                 return usage();

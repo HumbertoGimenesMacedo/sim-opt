@@ -34,10 +34,10 @@ struct TaylorTest {
     Vec direction;                          ///< v
     double slope = oracle::kNaN;            ///< grad F(z)' v
     Vec eps, r1, r2;                        ///< one entry per level
-    Vec order1, order2;                     ///< observed orders between consecutive levels (NaN below the rounding level)
-    double order = oracle::kNaN;            ///< median of the valid entries of order2
-    bool direct = false;                    ///< F and grad F from the direct solver
-    bool passed = false;                    ///< order in [1.8, 2.2] over at least two pairs of levels
+    Vec order1, order2;  ///< observed orders between consecutive levels (NaN below the rounding level)
+    double order = oracle::kNaN;  ///< median of the valid entries of order2
+    bool direct = false;  ///< F and grad F from the direct solver
+    bool passed = false;  ///< order in [1.8, 2.2] over at least two pairs of levels
 };
 /// `direction` empty: a fixed pseudo-random direction (same on every platform), component i
 /// scaled by max(1, |z_i|), normalized.

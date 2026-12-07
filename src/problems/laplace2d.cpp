@@ -4,11 +4,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <set>
-#include <format>
-#include <iterator>
 
 #include "simopt/core/rng.hpp"
 
@@ -196,8 +196,10 @@ bool Laplace2D::solveExact(const Vec& z, State& ws) const {
         const int id = I_[i];
         const double v = 2.0 * (ws.U[id] - uStar_[i]);
         const int col = id / P, row = id % P;
-        if (col >= 1 && col <= M) ws.b[(col - 1) * P + row] = v;
-        else if (col == P - 1) ws.dEdge[row] = v;
+        if (col >= 1 && col <= M)
+            ws.b[(col - 1) * P + row] = v;
+        else if (col == P - 1)
+            ws.dEdge[row] = v;
     }
     for (int c = 0; c < M; ++c)
         for (int r = 1; r <= M; ++r) rhs[c * M + (r - 1)] = ws.b[c * P + r];
@@ -274,12 +276,27 @@ SolveReport Laplace2D::solveState(const Vec& z, const SolveControl& ctl, State& 
         const double res = std::sqrt(s);
         if (n == 0) rep.initialResidual = res;
         rep.residual = res;
-        if (!std::isfinite(res) || res > 1e20) { rep.status = SolveStatus::Diverged; break; }
-        if (res < 0.9999 * best) { best = res; stagnation = 0; }
-        else ++stagnation;
-        if (s < tol2) { rep.status = SolveStatus::Converged; break; }
-        if (stagnation >= opt_.stagnationWindow) { rep.status = SolveStatus::Stagnated; break; }
-        if (n >= maxIt) { rep.status = SolveStatus::MaxIterations; break; }
+        if (!std::isfinite(res) || res > 1e20) {
+            rep.status = SolveStatus::Diverged;
+            break;
+        }
+        if (res < 0.9999 * best) {
+            best = res;
+            stagnation = 0;
+        } else
+            ++stagnation;
+        if (s < tol2) {
+            rep.status = SolveStatus::Converged;
+            break;
+        }
+        if (stagnation >= opt_.stagnationWindow) {
+            rep.status = SolveStatus::Stagnated;
+            break;
+        }
+        if (n >= maxIt) {
+            rep.status = SolveStatus::MaxIterations;
+            break;
+        }
         // ---- pass 2: row sweep (2.112), all rows at once, and U <- U + C ----
         line.solveBatchedAccumulate(F + P_ + 1, M_, P_, U + P_ + 1, P_);
     }
@@ -301,8 +318,10 @@ SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, S
         const int id = I_[i];
         const double v = 2.0 * (ws.U[id] - uStar_[i]);
         const int col = id / P, row = id % P;
-        if (col >= 1 && col <= M) ws.b[(col - 1) * P + row] = v;
-        else if (col == P - 1) ws.dEdge[row] = v;
+        if (col >= 1 && col <= M)
+            ws.b[(col - 1) * P + row] = v;
+        else if (col == P - 1)
+            ws.dEdge[row] = v;
         // col == 0: affects only psi on x = 0, which does not enter the gradient
     }
     if (opt_.adjointGuess != InitialGuess::Previous) std::fill(ws.psi.begin(), ws.psi.end(), 0.0);
@@ -342,8 +361,7 @@ SolveReport Laplace2D::solveAdjoint(const Vec& /*z*/, const SolveControl& ctl, S
     // it is charged 15 per row instead of its 5 flops (fitted once against wall-clock time, M = 32
     // and 64; the split it gives matches cost_split = "measured" within a few percent)
     const linalg::GmresCost cost{5.0 * n, 17.0 * M * M + 2.0 * M};
-    SolveReport rep =
-        linalg::gmres(applyA, applyP, ws.b.data(), ws.psi.data(), n, opt_.restart, ctl, ws.gmres, cost);
+    SolveReport rep = linalg::gmres(applyA, applyP, ws.b.data(), ws.psi.data(), n, opt_.restart, ctl, ws.gmres, cost);
     ws.hasAdjoint = rep.usable();
     return rep;
 }
@@ -407,7 +425,8 @@ Measurements Laplace2D::measurements() const {
 
 std::vector<std::pair<std::string, std::string>> Laplace2D::describe() const {
     std::string al;
-    for (std::size_t i = 0; i < alpha_.size(); ++i) std::format_to(std::back_inserter(al), "{}{:.10g}", i ? "," : "", alpha_[i]);
+    for (std::size_t i = 0; i < alpha_.size(); ++i)
+        std::format_to(std::back_inserter(al), "{}{:.10g}", i ? "," : "", alpha_[i]);
     const bool fixed = opt_.restart.kind == linalg::GmresRestart::Kind::Fixed;
     return {{"type", "laplace"},
             {"M", std::to_string(M_)},

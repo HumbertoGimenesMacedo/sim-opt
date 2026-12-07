@@ -135,8 +135,7 @@ public:
     Minimizer(std::shared_ptr<const problems::Problem> problem, Options options);
     template <ReducedProblem P>
     Minimizer(const P& problem, Options options) : Minimizer(problemRef(problem), std::move(options)) {}
-    Minimizer(const problems::Problem& problem, Options options)
-        : Minimizer(problemRef(problem), std::move(options)) {}
+    Minimizer(const problems::Problem& problem, Options options) : Minimizer(problemRef(problem), std::move(options)) {}
     Minimizer(const Minimizer&) = delete;
     Minimizer& operator=(const Minimizer&) = delete;
     ~Minimizer();

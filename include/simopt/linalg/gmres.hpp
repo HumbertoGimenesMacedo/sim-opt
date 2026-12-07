@@ -75,8 +75,7 @@ inline double dotn(const double* __restrict a, const double* __restrict b, int n
 
 /// w -= sum_j h[j] V_j (j = 0..cnt-1, V_j = V + j*n), returning ||w||^2 of the result.
 /// One sweep over w regardless of cnt; the V_j stay in L1/L2 for the grid sizes used.
-inline double subtractProjections(double* __restrict w, const double* __restrict V, const double* h,
-                                  int cnt, int n) {
+inline double subtractProjections(double* __restrict w, const double* __restrict V, const double* h, int cnt, int n) {
     double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
     constexpr int kBlock = 256;  // keep the block of w in registers/L1 across the cnt vectors
     for (int i0 = 0; i0 < n; i0 += kBlock) {
@@ -123,16 +122,14 @@ struct GmresCost {
 
 /// A(x, y): y = A x.  P(v, z): z = M^{-1} v.  x: initial guess on entry, solution on exit.
 template <class ApplyA, class ApplyP>
-SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
-                  const GmresRestart& rule, const SolveControl& ctl, GmresWorkspace& ws,
-                  const GmresCost& cost = {}) {
+SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n, const GmresRestart& rule,
+                  const SolveControl& ctl, GmresWorkspace& ws, const GmresCost& cost = {}) {
     Stopwatch sw;
     SolveReport rep;
     const int mCap = rule.kind == GmresRestart::Kind::Fixed ? rule.m : 5;
     if (mCap < 1 || mCap > kMaxRestart) throw std::invalid_argument("gmres: restart length must be in [1, 64]");
     ws.ensure(n, mCap);
-    int m = rule.kind == GmresRestart::Kind::Fixed ? rule.m
-                                                   : detail::legacyInitialM(rule.gridM, ctl.tol);
+    int m = rule.kind == GmresRestart::Kind::Fixed ? rule.m : detail::legacyInitialM(rule.gridM, ctl.tol);
     double* r = ws.r.data();
     double* w = ws.w.data();
 
@@ -221,8 +218,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
         // back substitution R y = g, then x += V y
         for (int i = k - 1; i >= 0; --i) {
             double s = ws.g[i];
-            for (int j = i + 1; j < k; ++j)
-                s -= ws.H[static_cast<std::size_t>(j) * (mCap + 1) + i] * ws.y[j];
+            for (int j = i + 1; j < k; ++j) s -= ws.H[static_cast<std::size_t>(j) * (mCap + 1) + i] * ws.y[j];
             const double rii = ws.H[static_cast<std::size_t>(i) * (mCap + 1) + i];
             ws.y[i] = rii != 0.0 ? s / rii : 0.0;
         }
@@ -234,8 +230,7 @@ SolveReport gmres(ApplyA&& A, ApplyP&& P, const double* b, double* x, int n,
         work += 2.0 * k * dn;
         res = trueResidual();
         ++cycles;
-        if (rule.kind == GmresRestart::Kind::LegacyAdaptive)
-            m = detail::legacyAdapt(rule.gridM, m, prev / res);
+        if (rule.kind == GmresRestart::Kind::LegacyAdaptive) m = detail::legacyAdapt(rule.gridM, m, prev / res);
         prev = res;
     }
     rep.residual = res;

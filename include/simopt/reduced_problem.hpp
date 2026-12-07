@@ -61,10 +61,9 @@ using problems::Measurements;
 
 /// The required part of the contract (see the file documentation).
 template <class P>
-concept ReducedProblem =
-    std::move_constructible<typename P::State> &&
-    requires(const P& p, const Vec& z, const SolveControl& ctl, typename P::State& s,
-             const typename P::State& cs, Vec& g) {
+concept ReducedProblem = std::move_constructible<typename P::State> &&
+    requires(const P& p, const Vec& z, const SolveControl& ctl, typename P::State& s, const typename P::State& cs,
+             Vec& g) {
         { p.designDim() } -> std::convertible_to<std::size_t>;
         { p.makeState() } -> std::convertible_to<typename P::State>;
         { p.solveState(z, ctl, s) } -> std::same_as<SolveReport>;
@@ -89,13 +88,21 @@ public:
     static const State& state(const problems::Workspace& w) { return static_cast<const Box&>(w).s; }
 
     std::string name() const override {
-        if constexpr (requires(const P& q) { { q.name() } -> std::convertible_to<std::string>; }) return p_->name();
-        else return "custom";
+        if constexpr (requires(const P& q) {
+                          { q.name() } -> std::convertible_to<std::string>;
+                      })
+            return p_->name();
+        else
+            return "custom";
     }
     std::size_t designDim() const override { return p_->designDim(); }
     std::size_t stateDim() const override {
-        if constexpr (requires(const P& q) { { q.stateDim() } -> std::convertible_to<std::size_t>; }) return p_->stateDim();
-        else return 0;
+        if constexpr (requires(const P& q) {
+                          { q.stateDim() } -> std::convertible_to<std::size_t>;
+                      })
+            return p_->stateDim();
+        else
+            return 0;
     }
     std::unique_ptr<problems::Workspace> makeWorkspace() const override { return std::make_unique<Box>(*p_); }
 
@@ -111,17 +118,25 @@ public:
     double objective(const Vec& z, const problems::Workspace& w) const override { return p_->objective(z, state(w)); }
 
     bool constantHessian() const override {
-        if constexpr (requires(const P& q) { { q.constantHessian() } -> std::convertible_to<bool>; }) return p_->constantHessian();
-        else return false;
+        if constexpr (requires(const P& q) {
+                          { q.constantHessian() } -> std::convertible_to<bool>;
+                      })
+            return p_->constantHessian();
+        else
+            return false;
     }
     std::optional<ErrorConstants> errorConstants(const Vec& z) const override {
-        if constexpr (kHasConstants) return p_->errorConstants(z);
-        else return std::nullopt;
+        if constexpr (kHasConstants)
+            return p_->errorConstants(z);
+        else
+            return std::nullopt;
     }
     bool providesErrorConstants() const override { return kHasConstants; }
     bool solveExact(const Vec& z, problems::Workspace& w) const override {
-        if constexpr (kHasExact) return p_->solveExact(z, state(w));
-        else return false;
+        if constexpr (kHasExact)
+            return p_->solveExact(z, state(w));
+        else
+            return false;
     }
     bool providesExactSolve() const override { return kHasExact; }
 
@@ -136,32 +151,50 @@ public:
     using problems::Problem::resetWarmStart;
 
     Field stateField(const problems::Workspace& w) const override {
-        if constexpr (requires(const P& q, const State& s) { { q.stateField(s) } -> std::convertible_to<Field>; })
+        if constexpr (requires(const P& q, const State& s) {
+                          { q.stateField(s) } -> std::convertible_to<Field>;
+                      })
             return p_->stateField(state(w));
-        else return {};
+        else
+            return {};
     }
     Measurements measurements() const override {
-        if constexpr (requires(const P& q) { { q.measurements() } -> std::convertible_to<Measurements>; }) return p_->measurements();
-        else return {};
+        if constexpr (requires(const P& q) {
+                          { q.measurements() } -> std::convertible_to<Measurements>;
+                      })
+            return p_->measurements();
+        else
+            return {};
     }
     /// Only for a problem the adapter owns (makeProblem): a view of your object (problemRef) does
     /// not change it; call your own setData there.
     bool setData(const Vec& target) override {
-        if constexpr (requires(P& q, const Vec& d) { { q.setData(d) } -> std::convertible_to<bool>; })
+        if constexpr (requires(P& q, const Vec& d) {
+                          { q.setData(d) } -> std::convertible_to<bool>;
+                      })
             return mut_ != nullptr && mut_->setData(target);
-        else return false;
+        else
+            return false;
     }
     void predictions(const problems::Workspace& w, Vec& out) const override {
-        if constexpr (requires(const P& q, const State& s, Vec& o) { q.predictions(s, o); }) p_->predictions(state(w), out);
-        else problems::Problem::predictions(w, out);
+        if constexpr (requires(const P& q, const State& s, Vec& o) { q.predictions(s, o); })
+            p_->predictions(state(w), out);
+        else
+            problems::Problem::predictions(w, out);
     }
     std::vector<std::pair<std::string, std::string>> describe() const override {
-        if constexpr (requires(const P& q) { q.describe(); }) return p_->describe();
-        else return {};
+        if constexpr (requires(const P& q) { q.describe(); })
+            return p_->describe();
+        else
+            return {};
     }
     std::optional<double> suggestedStep() const override {
-        if constexpr (requires(const P& q) { { q.suggestedStep() } -> std::convertible_to<double>; }) return p_->suggestedStep();
-        else return std::nullopt;
+        if constexpr (requires(const P& q) {
+                          { q.suggestedStep() } -> std::convertible_to<double>;
+                      })
+            return p_->suggestedStep();
+        else
+            return std::nullopt;
     }
 
 private:

@@ -45,7 +45,8 @@ long sorIters(const Vec& z, int M, double omega) {
 int main() {
     std::printf("== ODE: SOR relaxation, eq. (2.48) vs brute force (iterations to 1e-10 relative)\n");
     std::printf("%-30s %5s %9s %8s %10s %8s %8s\n", "z", "M", "w(2.48)", "it", "w_best", "it_best", "excess");
-    const Vec zs[] = {{1, -3, -4, 1, 1, 5, 0, 0}, {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2}, {1, 4, -1, 1, 0, -2, 0, 1}};
+    const Vec zs[] = {
+        {1, -3, -4, 1, 1, 5, 0, 0}, {1.5, 2.0, -7.0, 0.2, -0.4, 0.1, 1.0, -0.2}, {1, 4, -1, 1, 0, -2, 0, 1}};
     const char* names[] = {"z_ref (Sec. 7.2.1)", "z0 of the runs", "Fig. 2.4"};
     for (int iz = 0; iz < 3; ++iz)
         for (int M : {32, 64, 128, 256}) {

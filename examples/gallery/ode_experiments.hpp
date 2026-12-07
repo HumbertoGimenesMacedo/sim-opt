@@ -85,7 +85,8 @@ public:
         return forEach(ctl, [&](int e, const SolveControl& c) {
             derivative(e, s.u[e], s.d);
             // A^T: sub- and super-diagonal swapped (same spectrum, same omega)
-            return linalg::sorTridiagonal(k.sup, k.diag, k.sub, k.omega, s.d.data(), s.psi[e].data(), s.c.data(), M_, c);
+            return linalg::sorTridiagonal(k.sup, k.diag, k.sub, k.omega, s.d.data(), s.psi[e].data(), s.c.data(), M_,
+                                          c);
         });
     }
     double objective(const Vec&, const State& s) const {

@@ -140,7 +140,10 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
         st.stateWork += workOf(rs);
         st.stateResidual = rs.residual;
         st.tauR = tauR;
-        if (!rs.usable()) { out.ok = false; break; }
+        if (!rs.usable()) {
+            out.ok = false;
+            break;
+        }
 
         double tauPsi = tauPsi0;                               // reset for every new state (line 9)
         adjointAccepted = false;
@@ -153,17 +156,26 @@ void ArteaOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
             st.adjointWork += workOf(ra);
             st.adjointResidual = ra.residual;
             st.tauPsi = tauPsi;
-            if (!ra.usable()) { out.ok = false; break; }
+            if (!ra.usable()) {
+                out.ok = false;
+                break;
+            }
             problem_.reducedGradient(req.z, *ws_, out.grad);
             g = norm2(out.grad);
-            if (ra.residual <= g2 * g) { adjointAccepted = true; break; }   // line 21
+            if (ra.residual <= g2 * g) {
+                adjointAccepted = true;
+                break;
+            }   // line 21
             const double next = std::max(prm_.floorPsi, prm_.rhoPsi * g2 * g);
             // Obs. 4.3: stop after maxAdjointTries, or when the floor makes a retry pointless
             if (j + 1 >= prm_.maxAdjointTries || (next >= tauPsi && ra.converged())) break;
             tauPsi = next;
         }
         if (!out.ok) break;
-        if (rs.residual <= g1 * g) { stateAccepted = true; break; }          // line 28
+        if (rs.residual <= g1 * g) {
+            stateAccepted = true;
+            break;
+        }          // line 28
         const double next = std::max(prm_.floorR, prm_.rhoR * g1 * g);
         if (i + 1 >= prm_.maxStateTries || (next >= tauR && rs.converged())) break;
         tauR = next;
@@ -215,8 +227,7 @@ void FixedToleranceOracle::evaluateInto(const OracleRequest& req, OracleResult& 
 // ---------------------------------------------------------------- direct
 
 DirectOracle::DirectOracle(const problems::Problem& p) : problem_(p), ws_(p.makeWorkspace()) {
-    require(p.providesExactSolve(),
-            "direct oracle: the problem '" + p.name() + "' has no direct solver (solveExact)");
+    require(p.providesExactSolve(), "direct oracle: the problem '" + p.name() + "' has no direct solver (solveExact)");
 }
 
 void DirectOracle::evaluateInto(const OracleRequest& req, OracleResult& out) {
