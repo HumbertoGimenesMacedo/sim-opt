@@ -88,6 +88,73 @@ jobs:
       - name: Example (a problem written in Python)
         run: python examples/python/heat_source_rod.py
 
+  format:
+    name: Formatting (clang-format)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: clang-format (the version is pinned, so that everyone gets the same result)
+        run: |
+          python -m pip install --disable-pip-version-check -q clang-format==19.1.7
+          git ls-files '*.cpp' '*.hpp' | grep -v '^legacy/' | xargs clang-format -i
+          if ! git diff --quiet; then
+            git diff > clang-format.patch
+            git diff --stat
+            echo "::error::not formatted: run clang-format 19.1.7 -i on the files above, or apply the clang-format-patch artifact (git apply)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: clang-format-patch
+          path: clang-format.patch
+
+  tidy:
+    name: Static analysis (clang-tidy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-14 clang-18 clang-tidy-18 ninja-build nlohmann-json3-dev
+      - name: Configure (compile commands)
+        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_BUILD_TYPE=Release -DSIMOPT_LTO=OFF
+      - name: clang-tidy (library, application layer and program; checks in .clang-tidy)
+        run: run-clang-tidy-18 -p build -quiet "$PWD/(src|apps)/.*\.cpp$"
+
+  coverage:
+    name: Coverage (gcov)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-14 ninja-build nlohmann-json3-dev
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build with coverage instrumentation
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_BUILD_TYPE=Debug -DSIMOPT_LTO=OFF                 -DSIMOPT_BUILD_BENCH=OFF -DCMAKE_CXX_FLAGS="--coverage -O1" -DCMAKE_EXE_LINKER_FLAGS=--coverage
+          cmake --build build -j 4
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure -j 4
+      - name: Report (library and gallery; tests and examples excluded)
+        run: |
+          python -m pip install --disable-pip-version-check -q gcovr
+          mkdir -p coverage
+          gcovr --gcov-executable gcov-14 -r . --filter 'src/' --filter 'include/' --filter 'examples/gallery/'                 --exclude-unreachable-branches --exclude-throw-branches                 --html-details coverage/index.html --xml coverage/coverage.xml --txt coverage/summary.txt --print-summary                 build | tee coverage/totals.txt
+          { echo '### Coverage'; echo '```'; tail -n 4 coverage/totals.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
   windows:
     name: Windows MinGW-w64 (UCRT64) Release
     runs-on: windows-latest
