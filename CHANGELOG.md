@@ -82,6 +82,16 @@ and the project uses [semantic versioning](https://semver.org/).
   `regularization.*` (`alpha` a number or `"discrepancy"`), `stop.discrepancy`; run records keep
   the noise, the data residual and the α path. Study E12 (`experiments/e12_noisy_data.py`).
 
+- **Python module** `simopt` (nanobind, `pip install .`; not on PyPI): `minimize` with every
+  option of `simopt::Options` and an iteration callback, the thesis and gallery problems by name
+  (`simopt.problem("beam", ...)`), the checks (`check_gradient`, `taylor_test`,
+  `reference_gradient`, `estimate_curvature`, `admissible_step`), `add_noise`, `tikhonov`,
+  `discrepancy_principle`, and the configuration layer (`simopt.run`, `simopt.resolve`). A problem
+  can be written in Python (duck typing; the same optional members as in C++, certified γ
+  included). NumPy arrays in and out; the run releases the GIL and checks for Ctrl-C. CMake option
+  `SIMOPT_BUILD_PYTHON`; tests in `tests/python`, example `examples/python/heat_source_rod.py`, CI
+  on Linux (pip) and Windows (MinGW-w64). Same optimization path and speed as the command line.
+
 ### Fixed
 
 - A solver that reports no work is charged its iterations in the certified controller's

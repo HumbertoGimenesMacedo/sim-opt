@@ -21,6 +21,7 @@ option(SIMOPT_BUILD_TESTS "Build the test suite" ${SIMOPT_TOP_LEVEL})
 option(SIMOPT_BUILD_APP "Build the simopt command-line program (needs nlohmann_json)" ${SIMOPT_TOP_LEVEL})
 option(SIMOPT_BUILD_BENCH "Build the solver micro-benchmark" ${SIMOPT_TOP_LEVEL})
 option(SIMOPT_BUILD_EXAMPLES "Build the examples" ${SIMOPT_TOP_LEVEL})
+option(SIMOPT_BUILD_PYTHON "Build the Python module (nanobind; found through Python or fetched)" OFF)
 option(SIMOPT_INSTALL "Generate the install rules (library, headers, CMake package, program)" ${SIMOPT_TOP_LEVEL})
 option(SIMOPT_NATIVE "Optimize for the build machine (-march=native); never for distributed binaries" OFF)
 set(SIMOPT_ARCH "" CACHE STRING
@@ -30,7 +31,7 @@ option(SIMOPT_SANITIZE "AddressSanitizer + UBSan (debug builds)" OFF)
 
 # ---- dependencies: header-only, found on the system or fetched ----
 include(FetchContent)
-if(SIMOPT_BUILD_APP)
+if(SIMOPT_BUILD_APP OR SIMOPT_BUILD_PYTHON)
   find_package(nlohmann_json 3.10 QUIET)
   if(NOT nlohmann_json_FOUND)
     FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
@@ -153,10 +154,12 @@ target_include_directories(simopt_gallery INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/
 target_link_libraries(simopt_gallery INTERFACE simopt_core)
 
 # ---- application layer: JSON configuration, presets, output ----
-if(SIMOPT_BUILD_APP)
+if(SIMOPT_BUILD_APP OR SIMOPT_BUILD_PYTHON)
   add_library(simopt_app src/app/presets.cpp src/app/config.cpp src/app/builder.cpp src/app/runner.cpp)
   add_library(SimOpt::app ALIAS simopt_app)
   target_link_libraries(simopt_app PUBLIC simopt_core nlohmann_json::nlohmann_json simopt_options)
+endif()
+if(SIMOPT_BUILD_APP)
   add_executable(simopt apps/simopt/main.cpp apps/simopt/gallery.cpp)
   target_link_libraries(simopt PRIVATE simopt_app simopt_gallery)
 endif()
@@ -175,6 +178,12 @@ endif()
 
 if(SIMOPT_BUILD_EXAMPLES)
   add_subdirectory(examples)
+endif()
+
+# ---- Python module (python/simopt): the static libraries go into a shared module ----
+if(SIMOPT_BUILD_PYTHON)
+  set_target_properties(simopt_core simopt_app PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  add_subdirectory(python/bindings)
 endif()
 
 # ---- install: library + headers + CMake package (find_package(SimOpt)), and the program ----
