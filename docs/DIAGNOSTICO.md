@@ -2,7 +2,7 @@
 
 > **Documento histórico.** Diagnóstico do código original (hoje em `legacy/`), feito antes da
 > refatoração; os caminhos de arquivo citados abaixo são desse código. Ele motivou a arquitetura em
-> [ARCHITECTURE.md](ARCHITECTURE.md), e as decisões que resolvem cada item estão lá e em
+> [ARCHITECTURE.pt.md](ARCHITECTURE.pt.md), e as decisões que resolvem cada item estão lá e em
 > [PARAMETERS.md](PARAMETERS.md). Mantido para rastrear por que cada mudança foi feita.
 
 Referência teórica: TD008/2026, Cap. 4 (ARTEA como oráculo), Cap. 6 (IGDM-D) e Seção 7.1 (IGD e IBFGS).

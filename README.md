@@ -685,7 +685,7 @@ scripted in [`experiments/`](experiments) and documented, with their tables, in
 | [Tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) | your own problem, step by step |
 | [Gallery](https://humbertogimenesmacedo.github.io/sim-opt/gallery.html) | the six gallery problems: equations, design choices, conditioning |
 | [`docs/PARAMETERS.md`](docs/PARAMETERS.md) | every parameter, its default and the study behind it |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | design notes, written with the thesis (in Portuguese) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | design notes, written with the thesis ([Portuguese original](docs/ARCHITECTURE.pt.md)) |
 | [`python/README.md`](python/README.md) | the `simopt-analysis` package: readers, figures, animations, sweeps |
 | [`python/simopt`](python/simopt/__init__.py) | the Python module: API and the protocol of a problem written in Python |
 | [`CHANGELOG.md`](CHANGELOG.md) | what changed between versions |
