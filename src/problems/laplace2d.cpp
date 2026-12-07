@@ -397,8 +397,9 @@ Measurements Laplace2D::measurements() const {
     Measurements m;
     for (std::size_t i = 0; i < I_.size(); ++i) {
         m.index.push_back(I_[i]);
-        m.x.push_back(static_cast<double>(I_[i] / P_) * h_);  // row of the linear index
-        m.y.push_back((I_[i] % P_) * h_);
+        const int row = I_[i] / P_, col = I_[i] % P_;  // grid indices of the linear index
+        m.x.push_back(row * h_);
+        m.y.push_back(col * h_);
         m.target.push_back(uStar_[i]);
     }
     return m;
