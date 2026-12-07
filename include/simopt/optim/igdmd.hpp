@@ -40,9 +40,12 @@ struct StepRule {
 
     double operator()(int k) const {
         switch (kind) {
-            case Kind::Constant: return t;
-            case Kind::Diminishing: return t / (k + b);
-            case Kind::Theory: return theta * factor / lipschitz;
+            case Kind::Constant:
+                return t;
+            case Kind::Diminishing:
+                return t / (k + b);
+            case Kind::Theory:
+                return theta * factor / lipschitz;
         }
         return t;
     }
@@ -68,8 +71,8 @@ struct StoppingRule {
 
 class Igdmd {
 public:
-    Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step,
-          StoppingRule stop, const instrument::EventBus* bus = nullptr);
+    Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step, StoppingRule stop,
+          const instrument::EventBus* bus = nullptr);
     instrument::RunSummary run(const Vec& z0);
     const H8Safeguard& direction() const { return *dir_; }
     const StepRule& step() const { return step_; }

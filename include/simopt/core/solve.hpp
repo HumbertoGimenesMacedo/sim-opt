@@ -18,9 +18,12 @@ enum class InitialGuess {
 
 inline const char* toString(InitialGuess g) {
     switch (g) {
-        case InitialGuess::Zero: return "zero";
-        case InitialGuess::BoundaryInterpolation: return "boundary";
-        case InitialGuess::Previous: return "previous";
+        case InitialGuess::Zero:
+            return "zero";
+        case InitialGuess::BoundaryInterpolation:
+            return "boundary";
+        case InitialGuess::Previous:
+            return "previous";
     }
     return "?";
 }
@@ -34,10 +37,14 @@ enum class SolveStatus : std::uint8_t { Converged, MaxIterations, Stagnated, Div
 
 inline const char* toString(SolveStatus s) {
     switch (s) {
-        case SolveStatus::Converged: return "converged";
-        case SolveStatus::MaxIterations: return "max_iterations";
-        case SolveStatus::Stagnated: return "stagnated";
-        case SolveStatus::Diverged: return "diverged";
+        case SolveStatus::Converged:
+            return "converged";
+        case SolveStatus::MaxIterations:
+            return "max_iterations";
+        case SolveStatus::Stagnated:
+            return "stagnated";
+        case SolveStatus::Diverged:
+            return "diverged";
     }
     return "?";
 }

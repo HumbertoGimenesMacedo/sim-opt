@@ -13,7 +13,7 @@ namespace {
 /// Noisy data and regularization (off by default: noise 0, alpha 0, no discrepancy stop).
 void addInverseDefaults(json& c) {
     c["data"] = {{"noise", 0.0}, {"seed", 1}, {"tau", 1.1}};
-    c["regularization"] = {{"alpha", 0.0},  {"operator", "identity"}, {"prior", "z0"},        {"alpha0", 1.0},
+    c["regularization"] = {{"alpha", 0.0},  {"operator", "identity"}, {"prior", "z0"},       {"alpha0", 1.0},
                            {"factor", 0.5}, {"max_steps", 40},        {"continuation", true}};
 }
 
@@ -24,8 +24,9 @@ std::vector<ProblemType>& registry() {
 
 /// recommended preset of a registered problem type: the generic library defaults
 json registeredDefaults(const ProblemType& t, const std::string& preset, const std::string& method) {
-    require(preset == "recommended", "problem type '" + t.name +
-                                         "' has only the 'recommended' preset (the thesis preset is defined for ode and laplace)");
+    require(preset == "recommended",
+            "problem type '" + t.name +
+                "' has only the 'recommended' preset (the thesis preset is defined for ode and laplace)");
     json c;
     c["schema_version"] = 1;
     c["preset"] = preset;
@@ -35,24 +36,27 @@ json registeredDefaults(const ProblemType& t, const std::string& preset, const s
     if (method == "gd") {
         c["oracle"] = {{"type", "fixed_tolerance"}, {"tau_R", 1e-9}, {"tau_psi", 1e-9}};
     } else {
-        json gamma = t.certified ? json{{"type", "certified"}, {"zeta_safety", 0.2}, {"cost_split", "work"}, {"max_inflation", 0.3}}
-                                 : json{{"type", "calibrated"}, {"zeta_safety", 0.2}};
-        c["oracle"] = {{"type", "artea"},           {"gamma", gamma},         {"rho_R", 0.5},
-                       {"rho_psi", 0.1},            {"floor_R", 1e-9},        {"floor_psi", 1e-9},
-                       {"ceil_R", "initial"},       {"ceil_psi", "initial"},  {"max_state_tries", 20},
+        json gamma = t.certified
+            ? json{{"type", "certified"}, {"zeta_safety", 0.2}, {"cost_split", "work"}, {"max_inflation", 0.3}}
+            : json{{"type", "calibrated"}, {"zeta_safety", 0.2}};
+        c["oracle"] = {{"type", "artea"},        {"gamma", gamma},        {"rho_R", 0.5},
+                       {"rho_psi", 0.1},         {"floor_R", 1e-9},       {"floor_psi", 1e-9},
+                       {"ceil_R", "initial"},    {"ceil_psi", "initial"}, {"max_state_tries", 20},
                        {"max_adjoint_tries", 20}};
     }
-    json h8 = {{"c1p", method == "ibfgs" ? 0.8 : 1.0}, {"c2p", 1.0}, {"length", "normalize"}, {"test", "after"}, {"c3", 0.0}};
+    json h8 = {
+        {"c1p", method == "ibfgs" ? 0.8 : 1.0}, {"c2p", 1.0}, {"length", "normalize"}, {"test", "after"}, {"c3", 0.0}};
     if (method == "ibfgs")
-        c["direction"] = {{"type", "bfgs"}, {"curvature", "skip_if_not_positive"}, {"kappa", 2.0}, {"h0", "identity"},
-                          {"reset_after_fallbacks", 30}, {"h8", h8}};
+        c["direction"] = {{"type", "bfgs"},   {"curvature", "skip_if_not_positive"}, {"kappa", 2.0},
+                          {"h0", "identity"}, {"reset_after_fallbacks", 30},         {"h8", h8}};
     else
         c["direction"] = {{"type", "steepest_descent"}, {"h8", h8}};
     c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
-    c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
+    c["stop"] = {{"grad_tol", 1e-6},           {"max_iters", 100000000},         {"max_time", 86400.0},
                  {"divergence_factor", 100.0}, {"stop_if_not_certified", false}, {"discrepancy", false}};
-    c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
-                   {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
+    c["output"] = {{"dir", ""},      {"iterations", true},         {"every", "auto"},
+                   {"fields", true}, {"reference_gradient", true}, {"check_h12_every", 0},
+                   {"snapshots", 0}};
     addInverseDefaults(c);
     return c;
 }
@@ -130,27 +134,18 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
     } else {
         double g1 = 60.0, g2 = 3.0;
         if (method == "ibfgs") g1 = g2 = (problem == "ode") ? 1e-3 : 1e-1;
-        c["oracle"] = {{"type", "artea"},
-                       {"gamma", {{"type", "fixed"}, {"gamma1", g1}, {"gamma2", g2}}},
-                       {"rho_R", 0.5},
-                       {"rho_psi", 0.1},
-                       {"floor_R", 1e-9},
-                       {"floor_psi", 1e-9},
-                       {"ceil_R", "initial"},
-                       {"ceil_psi", "initial"},
-                       {"max_state_tries", 20},
-                       {"max_adjoint_tries", 20}};
+        c["oracle"] = {{"type", "artea"},       {"gamma", {{"type", "fixed"}, {"gamma1", g1}, {"gamma2", g2}}},
+                       {"rho_R", 0.5},          {"rho_psi", 0.1},
+                       {"floor_R", 1e-9},       {"floor_psi", 1e-9},
+                       {"ceil_R", "initial"},   {"ceil_psi", "initial"},
+                       {"max_state_tries", 20}, {"max_adjoint_tries", 20}};
     }
 
     // ---- direction (Sec. 7.1) ----
     json h8 = {{"c1p", 1e-3}, {"c2p", 1.0}, {"length", "normalize"}, {"test", "after"}, {"c3", 0.0}};
     if (method == "ibfgs") {
-        c["direction"] = {{"type", "bfgs"},
-                          {"curvature", "skip_if_not_positive"},
-                          {"kappa", 2.0},
-                          {"h0", "identity"},
-                          {"reset_after_fallbacks", 30},
-                          {"h8", h8}};
+        c["direction"] = {{"type", "bfgs"},   {"curvature", "skip_if_not_positive"}, {"kappa", 2.0},
+                          {"h0", "identity"}, {"reset_after_fallbacks", 30},         {"h8", h8}};
     } else {
         h8["c1p"] = 1.0;  // s = -g~ satisfies (5.10a)-(5.10b) with c1' = c2' = 1
         c["direction"] = {{"type", "steepest_descent"}, {"h8", h8}};
@@ -165,21 +160,27 @@ json presetDefaults(const std::string& preset, const std::string& problem, const
         // safety factor (zeta = safety c1'/c2') and c1' are the fastest of E09d (M = 32, 48, 64).
         const bool ode = problem == "ode";
         if (method == "igd")
-            c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.15 : 0.3},
-                                    {"cost_split", "work"}, {"max_inflation", 0.3}};
+            c["oracle"]["gamma"] = {{"type", "certified"},
+                                    {"zeta_safety", ode ? 0.15 : 0.3},
+                                    {"cost_split", "work"},
+                                    {"max_inflation", 0.3}};
         if (method == "ibfgs") {
-            c["oracle"]["gamma"] = {{"type", "certified"}, {"zeta_safety", ode ? 0.1 : 0.5},
-                                    {"cost_split", "work"}, {"max_inflation", 0.3}};
+            c["oracle"]["gamma"] = {{"type", "certified"},
+                                    {"zeta_safety", ode ? 0.1 : 0.5},
+                                    {"cost_split", "work"},
+                                    {"max_inflation", 0.3}};
             c["direction"]["h8"]["c1p"] = ode ? 0.8 : 0.2;
             c["direction"]["curvature"] = "skip_if_not_positive";  // E05, E05c
             c["direction"]["h0"] = "identity";
         }
-        c["step"] = {{"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
+        c["step"] = {
+            {"type", "theory"}, {"theta", "auto"}, {"adapt", "auto"}, {"lipschitz", "hessian"}, {"zeta", "auto"}};
     }
-    c["stop"] = {{"grad_tol", 1e-6}, {"max_iters", 100000000}, {"max_time", 86400.0},
+    c["stop"] = {{"grad_tol", 1e-6},           {"max_iters", 100000000},         {"max_time", 86400.0},
                  {"divergence_factor", 100.0}, {"stop_if_not_certified", false}, {"discrepancy", false}};
-    c["output"] = {{"dir", ""}, {"iterations", true}, {"every", "auto"}, {"fields", true},
-                   {"reference_gradient", true}, {"check_h12_every", 0}, {"snapshots", 0}};
+    c["output"] = {{"dir", ""},      {"iterations", true},         {"every", "auto"},
+                   {"fields", true}, {"reference_gradient", true}, {"check_h12_every", 0},
+                   {"snapshots", 0}};
     addInverseDefaults(c);
     return c;
 }

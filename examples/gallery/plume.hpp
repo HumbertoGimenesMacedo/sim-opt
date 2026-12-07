@@ -127,7 +127,8 @@ public:
 
 private:
     /// GMRES on the stencil, preconditioned with one forward Gauss-Seidel sweep (D + L)^-1.
-    SolveReport solve(const Stencil5& S, const Vec& b, Vec& x, linalg::GmresWorkspace& ws, const SolveControl& ctl) const {
+    SolveReport solve(const Stencil5& S, const Vec& b, Vec& x, linalg::GmresWorkspace& ws,
+                      const SolveControl& ctl) const {
         const int N = N_;
         auto applyA = [N, S](const double* v, double* y) {
             for (int ix = 0, k = 0; ix < N; ++ix)
@@ -174,8 +175,8 @@ private:
         return c;
     }
 
-    inline static const std::vector<std::pair<double, double>> sites_ = {
-        {0.15, 0.25}, {0.15, 0.55}, {0.30, 0.80}, {0.40, 0.35}, {0.55, 0.60}, {0.65, 0.20}};
+    inline static const std::vector<std::pair<double, double>> sites_ = {{0.15, 0.25}, {0.15, 0.55}, {0.30, 0.80},
+                                                                         {0.40, 0.35}, {0.55, 0.60}, {0.65, 0.20}};
     Options opt_;
     int N_, P_;
     double h_;

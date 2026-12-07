@@ -30,8 +30,8 @@ int main() {
     opt.stop.gradTol = 1e-8;
     const auto r = simopt::minimize(problem, z0, opt, [](const simopt::IterationEvent& e) {
         if (e.k % 100 == 0)
-            std::println("  k = {:4d}   F = {:.3e}   |g~| = {:.3e}   solver sweeps: {}", e.k, e.objective,
-                         e.gradNorm, e.oracle->stats.stateIters + e.oracle->stats.adjointIters);
+            std::println("  k = {:4d}   F = {:.3e}   |g~| = {:.3e}   solver sweeps: {}", e.k, e.objective, e.gradNorm,
+                         e.oracle->stats.stateIters + e.oracle->stats.adjointIters);
         return true;  // return false to stop here
     });
     //! [minimize]

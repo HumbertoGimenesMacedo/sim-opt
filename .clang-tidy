@@ -1,0 +1,30 @@
+# Static analysis, run by CI (job "Static analysis") on src/ and apps/ with the compile commands
+# of a Release build. Style is clang-format's business; these checks look for bugs and waste.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-exception-escape,
+  -bugprone-branch-clone,
+  -bugprone-unchecked-optional-access,
+  performance-*,
+  -performance-enum-size,
+  -performance-avoid-endl,
+  misc-redundant-expression,
+  misc-misplaced-const,
+  misc-unused-using-decls,
+  misc-definitions-in-headers,
+  modernize-use-override,
+  modernize-use-nullptr,
+  modernize-loop-convert,
+  readability-misleading-indentation,
+  readability-redundant-smartptr-get,
+  readability-container-size-empty
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/include/simopt/.*'
+FormatStyle: none
+CheckOptions:
+  - key: performance-unnecessary-value-param.AllowedTypes
+    value: 'std::shared_ptr;shared_ptr'

@@ -21,7 +21,8 @@ public:
     std::uint64_t below(std::uint64_t n) {
         const std::uint64_t limit = UINT64_MAX - (UINT64_MAX % n);
         std::uint64_t r;
-        do r = eng_(); while (r >= limit);
+        do r = eng_();
+        while (r >= limit);
         return r % n;
     }
 

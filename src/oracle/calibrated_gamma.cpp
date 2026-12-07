@@ -12,7 +12,8 @@ CalibratedGamma::CalibratedGamma(Options o) : o_(std::move(o)), gap_(o_.firstPro
     require(o_.feedbackTarget > 0 && o_.feedbackTarget <= 1, "calibrated gamma: feedback_target must be in (0,1]");
     require(o_.firstProbeGap >= 1 && o_.probeGrowth >= 1, "calibrated gamma: bad probe schedule");
     require(o_.looseFactor > 0 && o_.looseFactor < 1, "calibrated gamma: loose_factor must be in (0,1)");
-    require(o_.costSplit == "measured" || o_.costSplit == "equal", "calibrated gamma: cost_split must be measured | equal");
+    require(o_.costSplit == "measured" || o_.costSplit == "equal",
+            "calibrated gamma: cost_split must be measured | equal");
 }
 
 void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
@@ -63,7 +64,7 @@ void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
     const double decR = decades(R0, sStar.stateResidual);
     const double secP = sR.adjointSeconds + sP.adjointSeconds;
     const double decP = decades(std::max(r0Psi, fP), sR.adjointResidual) +
-                        decades(std::max(sP.adjointInitialResidual, fP), sP.adjointResidual);
+        decades(std::max(sP.adjointInitialResidual, fP), sP.adjointResidual);
     const double aR = secR / decR, aP = secP / decP;
     // exponential average across probes (timings of tiny solves are noisy)
     secPerDecR_ = probes_ == 0 ? aR : 0.5 * (secPerDecR_ + aR);
@@ -120,8 +121,8 @@ void CalibratedGamma::observe(const OracleResult& r) {
 }
 
 std::string CalibratedGamma::describe() const {
-    return std::format("calibrated(safety={:g},margin={:g},split={},K={},r={:g},feedback={:d})", o_.safety,
-                       o_.dMargin, o_.costSplit, o_.firstProbeGap, o_.probeGrowth, o_.errorFeedback);
+    return std::format("calibrated(safety={:g},margin={:g},split={},K={},r={:g},feedback={:d})", o_.safety, o_.dMargin,
+                       o_.costSplit, o_.firstProbeGap, o_.probeGrowth, o_.errorFeedback);
 }
 
 }  // namespace simopt::oracle

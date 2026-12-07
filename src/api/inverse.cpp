@@ -9,7 +9,8 @@
 namespace simopt {
 
 NoisyData addNoise(problems::Problem& problem, double level, std::uint64_t seed) {
-    if (!(level >= 0.0) || !std::isfinite(level)) throw std::invalid_argument("addNoise: the level must be finite and >= 0");
+    if (!(level >= 0.0) || !std::isfinite(level))
+        throw std::invalid_argument("addNoise: the level must be finite and >= 0");
     NoisyData n;
     n.clean = problem.measurements().target;
     if (n.clean.empty()) throw std::invalid_argument("addNoise: the problem has no measurements");
@@ -42,7 +43,8 @@ double dataResidual(const problems::Problem& problem, const Vec& z, double tol) 
     Vec pred;
     problem.predictions(*ws, pred);
     const Vec target = problem.measurements().target;
-    if (pred.size() != target.size()) throw std::logic_error("dataResidual: predictions and measurements differ in size");
+    if (pred.size() != target.size())
+        throw std::logic_error("dataResidual: predictions and measurements differ in size");
     double s = 0.0;
     for (std::size_t i = 0; i < pred.size(); ++i) s += (pred[i] - target[i]) * (pred[i] - target[i]);
     return std::sqrt(s);
@@ -54,7 +56,8 @@ DiscrepancyResult discrepancyPrinciple(std::shared_ptr<const problems::Problem> 
     if (!(d.delta > 0.0)) throw std::invalid_argument("discrepancyPrinciple: delta must be > 0");
     if (!(d.tau > 1.0)) throw std::invalid_argument("discrepancyPrinciple: tau must be > 1");
     if (!(d.alpha0 > 0.0)) throw std::invalid_argument("discrepancyPrinciple: alpha0 must be > 0");
-    if (!(d.factor > 0.0 && d.factor < 1.0)) throw std::invalid_argument("discrepancyPrinciple: factor must be in (0, 1)");
+    if (!(d.factor > 0.0 && d.factor < 1.0))
+        throw std::invalid_argument("discrepancyPrinciple: factor must be in (0, 1)");
     if (d.maxSteps < 1) throw std::invalid_argument("discrepancyPrinciple: maxSteps must be >= 1");
     DiscrepancyResult out;
     out.target = d.tau * d.delta;

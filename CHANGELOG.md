@@ -95,6 +95,11 @@ and the project uses [semantic versioning](https://semver.org/).
 - `docs/ARCHITECTURE.md` in English; the Portuguese original is `docs/ARCHITECTURE.pt.md`. Both
   end with the changes of version 3.
 
+- Code style and checks: `.clang-format` (clang-format 19.1.7, pinned) and `.clang-tidy`; CI jobs
+  for formatting, static analysis (clang-tidy 18 on `src/` and `apps/`) and test coverage (gcov +
+  gcovr: summary in the job, HTML report as an artifact). The sources were reformatted once, in a
+  commit of their own that changes no code.
+
 ### Fixed
 
 - A solver that reports no work is charged its iterations in the certified controller's

@@ -25,7 +25,8 @@ void normalOperator(TikhonovOptions::Operator op, const Vec& v, Vec& w) {
 }
 
 void check(const Problem& p, const TikhonovOptions& o) {
-    if (!(o.alpha >= 0.0) || !std::isfinite(o.alpha)) throw std::invalid_argument("tikhonov: alpha must be finite and >= 0");
+    if (!(o.alpha >= 0.0) || !std::isfinite(o.alpha))
+        throw std::invalid_argument("tikhonov: alpha must be finite and >= 0");
     if (!o.prior.empty() && o.prior.size() != p.designDim())
         throw std::invalid_argument("tikhonov: the prior has the wrong dimension");
 }
@@ -77,7 +78,8 @@ void Tikhonov::addPenaltyGradient(const Vec& z, Vec& out) const {
 
 double Tikhonov::operatorNorm() const {
     const std::size_t n = designDim();
-    if (opt_.op == TikhonovOptions::Operator::Identity || n < 2) return opt_.op == TikhonovOptions::Operator::Identity ? 1.0 : 0.0;
+    if (opt_.op == TikhonovOptions::Operator::Identity || n < 2)
+        return opt_.op == TikhonovOptions::Operator::Identity ? 1.0 : 0.0;
     // eigenvalues of the path-graph Laplacian: 2 - 2 cos(k pi / n), k = 0..n-1
     return 2.0 - 2.0 * std::cos(std::numbers::pi * static_cast<double>(n - 1) / static_cast<double>(n));
 }
@@ -123,7 +125,8 @@ std::optional<double> Tikhonov::suggestedStep() const {
 std::vector<std::pair<std::string, std::string>> Tikhonov::describe() const {
     auto d = inner_->describe();
     d.emplace_back("tikhonov_alpha", std::format("{:.10g}", opt_.alpha));
-    d.emplace_back("tikhonov_operator", opt_.op == TikhonovOptions::Operator::Identity ? "identity" : "first_difference");
+    d.emplace_back("tikhonov_operator",
+                   opt_.op == TikhonovOptions::Operator::Identity ? "identity" : "first_difference");
     return d;
 }
 

@@ -61,7 +61,7 @@ public:
     /// grad F = b'(z)' psi
     void gradient(const Vec& z, const State& s, Vec& g) const {
         g.assign(4, 0.0);
-        forEachDerivative(z, [&](int k, const double (&db)[4]) {
+        forEachDerivative(z, [&](int k, const double(&db)[4]) {
             for (int j = 0; j < 4; ++j) g[j] += db[j] * s.psi[k];
         });
     }
@@ -86,7 +86,7 @@ public:
 
     std::optional<ErrorConstants> errorConstants(const Vec& z) const {
         std::vector<Vec> B(4, Vec(static_cast<std::size_t>(P_) * P_, 0.0));
-        forEachDerivative(z, [&](int k, const double (&db)[4]) {
+        forEachDerivative(z, [&](int k, const double(&db)[4]) {
             for (int j = 0; j < 4; ++j) B[j][k] = db[j];
         });
         const double nb = spectralNormRows(B);  // ||b'(z)||_2
@@ -114,12 +114,9 @@ public:
         return m;
     }
     Describe describe() const {
-        return {{"type", "heat_source"},
-                {"title", "locating a heat source in a plate"},
-                {"N", std::to_string(N_)},
-                {"sensors", std::to_string(misfit_.sensors.size())},
-                {"z_true", fmtVec(opt_.zTrue)},
-                {"z_label", "log power, x0, y0, log width"}};
+        return {{"type", "heat_source"},        {"title", "locating a heat source in a plate"},
+                {"N", std::to_string(N_)},      {"sensors", std::to_string(misfit_.sensors.size())},
+                {"z_true", fmtVec(opt_.zTrue)}, {"z_label", "log power, x0, y0, log width"}};
     }
 
 private:
@@ -136,7 +133,7 @@ private:
             }
     }
     void source(const Vec& z, Vec& f) const {
-        forEachDerivative(z, [&](int k, const double (&db)[4]) { f[k] = db[0]; });
+        forEachDerivative(z, [&](int k, const double(&db)[4]) { f[k] = db[0]; });
     }
 
     Options opt_;

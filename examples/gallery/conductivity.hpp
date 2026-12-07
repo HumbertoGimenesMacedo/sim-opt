@@ -33,7 +33,15 @@ public:
         Vec zTrue = {0.0, 0.6, 0.2, -0.4, 0.3};  ///< log k at the hat nodes
     };
     struct State {
-        explicit State(int N) : u(N + 1, 0.0), psi(N + 1, 0.0), k(N + 1, 0.0), d(N + 1, 0.0), r(N + 1, 0.0), p(N + 1, 0.0), q(N + 1, 0.0), zz(N + 1, 0.0) {}
+        explicit State(int N)
+            : u(N + 1, 0.0),
+              psi(N + 1, 0.0),
+              k(N + 1, 0.0),
+              d(N + 1, 0.0),
+              r(N + 1, 0.0),
+              p(N + 1, 0.0),
+              q(N + 1, 0.0),
+              zz(N + 1, 0.0) {}
         Vec u, psi;          ///< nodes 0..N (entry 0: the Dirichlet value 0)
         Vec k;               ///< k_e on element e = 1..N (between nodes e-1 and e)
         Vec d, r, p, q, zz;  ///< CG work

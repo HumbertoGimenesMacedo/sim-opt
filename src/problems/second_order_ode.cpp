@@ -6,9 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <limits>
 #include <format>
 #include <iterator>
+#include <limits>
 
 namespace simopt::problems {
 
@@ -84,9 +84,8 @@ double SecondOrderOde::relaxation(const Vec& z) const {
 
 SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, State& ws) const {
     Vec& u = ws.u;
-    const InitialGuess g = (ws.hasState || opt_.stateGuess != InitialGuess::Previous)
-                               ? opt_.stateGuess
-                               : InitialGuess::Zero;
+    const InitialGuess g =
+        (ws.hasState || opt_.stateGuess != InitialGuess::Previous) ? opt_.stateGuess : InitialGuess::Zero;
     if (g == InitialGuess::Zero) {
         std::fill(u.begin() + 1, u.end() - 1, 0.0);
     } else if (g == InitialGuess::BoundaryInterpolation) {
@@ -103,8 +102,8 @@ SolveReport SecondOrderOde::solveState(const Vec& z, const SolveControl& ctl, St
     for (int j = 1; j <= M_; ++j) ws.f[j] = z[3] + z[4] * x_[j] + z[5] * x2_[j];
 
     const Coeffs k = coeffs(z);
-    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, cachedRelaxation(z, ws), ws.f.data(), u.data(),
-                                             ws.c.data(), M_, ctl, opt_.sor);
+    SolveReport rep = linalg::sorTridiagonal(k.a, k.b, k.c, cachedRelaxation(z, ws), ws.f.data(), u.data(), ws.c.data(),
+                                             M_, ctl, opt_.sor);
     ws.hasState = rep.usable();
     ws.hasAdjoint = false;
     return rep;
@@ -118,9 +117,12 @@ SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, 
     for (std::size_t i = 0; i < I_.size(); ++i) {
         const int j = I_[i];
         const double v = 2.0 * (ws.u[j] - uStar_[i]);
-        if (j == 0) dLeft = v;
-        else if (j == P_ - 1) dRight = v;
-        else ws.d[j] = v;
+        if (j == 0)
+            dLeft = v;
+        else if (j == P_ - 1)
+            dRight = v;
+        else
+            ws.d[j] = v;
     }
     Vec& y = ws.y;
     // the adjoint has homogeneous Dirichlet rows, so "boundary interpolation" is the zero guess
@@ -130,8 +132,8 @@ SolveReport SecondOrderOde::solveAdjoint(const Vec& z, const SolveControl& ctl, 
 
     const Coeffs k = coeffs(z);
     // A^T: sub-diagonal c, diagonal b, super-diagonal a (same spectrum, same omega)
-    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, cachedRelaxation(z, ws), ws.d.data(), y.data(),
-                                             ws.c.data(), M_, ctl, opt_.sor);
+    SolveReport rep = linalg::sorTridiagonal(k.c, k.b, k.a, cachedRelaxation(z, ws), ws.d.data(), y.data(), ws.c.data(),
+                                             M_, ctl, opt_.sor);
     ws.psiLeft = dLeft - k.a * y[1];
     ws.psiRight = dRight - k.c * y[M_];
     ws.hasAdjoint = rep.usable();
@@ -170,8 +172,12 @@ namespace {
 class PivotedTridiagonal {
 public:
     PivotedTridiagonal(int n, double sub, double diag, double sup)
-        : n_(n), dl_(std::max(n - 1, 0), sub), d_(n, diag), du_(std::max(n - 1, 0), sup),
-          du2_(std::max(n - 2, 0), 0.0), swap_(std::max(n - 1, 0), false) {
+        : n_(n),
+          dl_(std::max(n - 1, 0), sub),
+          d_(n, diag),
+          du_(std::max(n - 1, 0), sup),
+          du2_(std::max(n - 2, 0), 0.0),
+          swap_(std::max(n - 1, 0), false) {
         for (int i = 0; i + 1 < n; ++i) {
             if (std::abs(d_[i]) >= std::abs(dl_[i])) {
                 require(d_[i] != 0.0, "errorConstants: singular A(z)");
@@ -275,9 +281,12 @@ bool SecondOrderOde::solveExact(const Vec& z, State& ws) const {
         for (std::size_t i = 0; i < I_.size(); ++i) {
             const int j = I_[i];
             const double v = 2.0 * (u[j] - uStar_[i]);
-            if (j == 0) dLeft = v;
-            else if (j == P_ - 1) dRight = v;
-            else ws.d[j] = v;
+            if (j == 0)
+                dLeft = v;
+            else if (j == P_ - 1)
+                dRight = v;
+            else
+                ws.d[j] = v;
         }
         Vec& y = ws.y;
         std::copy(ws.d.begin(), ws.d.end(), y.begin());
@@ -365,7 +374,8 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
         TA.solve(col);
     }
     for (int j = 0; j < M; ++j)
-        for (int i = 0; i < M; ++i) AinvT[static_cast<std::size_t>(j) * M + i] = Ainv[static_cast<std::size_t>(i) * M + j];
+        for (int i = 0; i < M; ++i)
+            AinvT[static_cast<std::size_t>(j) * M + i] = Ainv[static_cast<std::size_t>(i) * M + j];
     auto normBound = [M](const Vec& B) {
         Vec col(M, 0.0), row(M, 0.0);
         double fro2 = 0.0;
@@ -426,8 +436,14 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
             if (I_[i] == 0) dL = 2.0 * (z[6] - uStar_[i]);
             if (I_[i] == P_ - 1) dR = 2.0 * (z[7] - uStar_[i]);
         }
-        const double g[8] = {-s0 + 2.0 * opt_.lambda * (z[0] - opt_.lambdaTarget), -s1, -s2, s3, s4, s5,
-                             dL - k.a * psiAt(1), dR - k.c * psiAt(M)};
+        const double g[8] = {-s0 + 2.0 * opt_.lambda * (z[0] - opt_.lambdaTarget),
+                             -s1,
+                             -s2,
+                             s3,
+                             s4,
+                             s5,
+                             dL - k.a * psiAt(1),
+                             dR - k.c * psiAt(M)};
         double n2 = 0.0;
         for (double gi : g) n2 += gi * gi;
         c.gradNorm = std::sqrt(n2);
@@ -452,13 +468,31 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
         struct Anchor {
             Vec zc;
             Coeffs kc;
-            double alpha, beta2, beta1, beta2t, beta1t, c1n, cMn, nU, nPsi, Gc, Hc, gradNorm, n1, nx, nx2,
-                invDx2, inv2Dx;
+            double alpha, beta2, beta1, beta2t, beta1t, c1n, cMn, nU, nPsi, Gc, Hc, gradNorm, n1, nx, nx2, invDx2,
+                inv2Dx;
             std::array<double, 8> nG, nH;
         };
-        const Anchor an{z, k, alpha, beta2, beta1, beta2t, beta1t, c1n, cMn, std::sqrt(dot(u, u)),
-                        std::sqrt(dot(psi, psi)), c.adjoint, c.state, c.gradNorm, std::sqrt(n1), std::sqrt(nx),
-                        std::sqrt(nx2), invDx2_, inv2Dx_, nG, nH};
+        const Anchor an{z,
+                        k,
+                        alpha,
+                        beta2,
+                        beta1,
+                        beta2t,
+                        beta1t,
+                        c1n,
+                        cMn,
+                        std::sqrt(dot(u, u)),
+                        std::sqrt(dot(psi, psi)),
+                        c.adjoint,
+                        c.state,
+                        c.gradNorm,
+                        std::sqrt(n1),
+                        std::sqrt(nx),
+                        std::sqrt(nx2),
+                        invDx2_,
+                        inv2Dx_,
+                        nG,
+                        nH};
         c.near = [an](const Vec& zn) -> std::optional<ErrorConstants> {
             const auto sq = [](double v) { return v * v; };
             const double ta = zn[0] * an.invDx2, tb = zn[1] * an.inv2Dx;
@@ -469,15 +503,19 @@ std::optional<ErrorConstants> SecondOrderOde::errorConstants(const Vec& z) const
             const double kap = 1.0 / (1.0 - an.alpha * delta), ah = kap * an.alpha;
             const double dz6 = std::abs(zn[6] - an.zc[6]), dz7 = std::abs(zn[7] - an.zc[7]);
             const double df = std::abs(zn[3] - an.zc[3]) * an.n1 + std::abs(zn[4] - an.zc[4]) * an.nx +
-                              std::abs(zn[5] - an.zc[5]) * an.nx2 +
-                              std::sqrt(sq(a * zn[6] - an.kc.a * an.zc[6]) + sq(cc * zn[7] - an.kc.c * an.zc[7]));
+                std::abs(zn[5] - an.zc[5]) * an.nx2 +
+                std::sqrt(sq(a * zn[6] - an.kc.a * an.zc[6]) + sq(cc * zn[7] - an.kc.c * an.zc[7]));
             const double W = df + delta * an.nU;
             const double du = ah * W;
             const double bnd = kap * (dz6 * an.c1n + dz7 * an.cMn);  // ||A^-1 (dz6 e_1 + dz7 e_M)|| bound
             const double Aq[8] = {ah * kap * an.beta2 * W + an.invDx2 * bnd,  // ||A^-1 dq_d||
                                   ah * kap * an.beta1 * W + an.inv2Dx * bnd,
-                                  ah * du, 0.0, 0.0, 0.0,
-                                  kap * std::abs(da) * an.c1n, kap * std::abs(dc) * an.cMn};
+                                  ah * du,
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  kap * std::abs(da) * an.c1n,
+                                  kap * std::abs(dc) * an.cMn};
             const double Y = 2.0 * du + delta * an.nPsi;
             const double dpsi = ah * Y;
             const double Ap[8] = {ah * kap * an.beta2t * Y, ah * kap * an.beta1t * Y, ah * dpsi, 0, 0, 0, 0, 0};

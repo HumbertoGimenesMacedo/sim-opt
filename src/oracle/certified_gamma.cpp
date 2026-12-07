@@ -25,8 +25,8 @@ ToleranceTargets CertifiedGamma::targets(const OracleRequest& req, ProbeContext&
         } else if (c_.near) {
             cur = c_.near(req.z);
             const double f = 1.0 + o_.maxInflation;
-            if (cur && (cur->state > f * c_.state || cur->adjoint > f * c_.adjoint ||
-                        cur->quadratic > f * f * c_.quadratic))
+            if (cur &&
+                (cur->state > f * c_.state || cur->adjoint > f * c_.adjoint || cur->quadratic > f * f * c_.quadratic))
                 cur.reset();
         } else if (req.z == zc_) {
             cur = c_;
@@ -51,8 +51,9 @@ ToleranceTargets CertifiedGamma::targets(const OracleRequest& req, ProbeContext&
     const double zh = zeta / (1.0 + zeta);
     double g1 = zh * wR_ / cur_.state, g2 = zh * (1.0 - wR_) / cur_.adjoint;
     if (cur_.quadratic > 0.0) {
-        gBound_ = 2.0 * std::max(std::isfinite(req.prevGradNorm) ? req.prevGradNorm : 0.0,
-                                 std::isfinite(cur_.gradNorm) ? cur_.gradNorm : 0.0);
+        gBound_ = 2.0 *
+            std::max(std::isfinite(req.prevGradNorm) ? req.prevGradNorm : 0.0,
+                     std::isfinite(cur_.gradNorm) ? cur_.gradNorm : 0.0);
         // s zh + s^2 Qc <= zh, Qc = q g1 (sGain g1 + g2) gBound
         const double Qc = cur_.quadratic * g1 * (cur_.stateGain * g1 + g2) * gBound_;
         if (Qc > 0.0) {
@@ -71,8 +72,7 @@ void CertifiedGamma::observe(const OracleResult& r) {
     const bool work = o_.costSplit == "work";
     secR_ += work ? r.stats.stateWork : r.stats.stateSeconds;
     secPsi_ += work ? r.stats.adjointWork : r.stats.adjointSeconds;
-    if (secR_ > 0 && secPsi_ > 0)
-        wR_ = std::clamp(secR_ / (secR_ + secPsi_), 0.05, 0.95);
+    if (secR_ > 0 && secPsi_ > 0) wR_ = std::clamp(secR_ / (secR_ + secPsi_), 0.05, 0.95);
 }
 
 std::string CertifiedGamma::describe() const {

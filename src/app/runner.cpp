@@ -3,8 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <format>
+#include <fstream>
 #include <iomanip>
 #include <iterator>
 #include <print>
@@ -34,9 +34,9 @@ void IterationRecorder::onIteration(const instrument::IterationEvent& e) {
     if (!last && !keep(e.k)) return;
     const auto& o = *e.oracle;
     const auto& s = o.stats;
-    rows_.push_back({e.k, e.elapsed, e.objective, e.gradNorm, e.step, e.fallback, o.certified,
-                     s.stateSolves, s.adjointSolves, s.stateIters, s.adjointIters, s.stateResidual,
-                     s.adjointResidual, s.tauR, s.tauPsi, s.gamma1, s.gamma2});
+    rows_.push_back({e.k, e.elapsed, e.objective, e.gradNorm, e.step, e.fallback, o.certified, s.stateSolves,
+                     s.adjointSolves, s.stateIters, s.adjointIters, s.stateResidual, s.adjointResidual, s.tauR,
+                     s.tauPsi, s.gamma1, s.gamma2});
     if (problem_ && checkEvery_ > 0 && (rows_.size() - 1) % static_cast<std::size_t>(checkEvery_) == 0) {
         const auto ref = oracle::referenceGradient(*problem_, *e.z);
         rows_.back().h12 = norm2(o.grad - ref.grad) / ref.gradNorm;
@@ -98,27 +98,27 @@ json toJson(const std::vector<std::pair<std::string, std::string>>& kv) {
 
 json summaryJson(const instrument::RunSummary& s) {
     json j = {{"stop_reason", instrument::toString(s.reason)},
-            {"converged", s.converged},
-            {"iterations", s.iterations},
-            {"z", s.z},
-            {"objective", s.objective},
-            {"grad_norm", s.gradNorm},
-            {"seconds", s.seconds},
-            {"cpu_seconds", s.cpuSeconds},
-            {"state_solves", s.stateSolves},
-            {"adjoint_solves", s.adjointSolves},
-            {"state_iters", s.stateIters},
-            {"adjoint_iters", s.adjointIters},
-            {"state_seconds", s.stateSeconds},
-            {"adjoint_seconds", s.adjointSeconds},
-            {"fallbacks", s.fallbacks},
-            {"uncertified", s.uncertified},
-            {"probe_gradients", s.probeGradients},
-            {"probe_seconds", s.probeSeconds},
-            {"step_initial", s.stepInitial},
-            {"step_final", s.stepFinal},
-            {"lipschitz_initial", s.lipschitzInitial},
-            {"lipschitz_final", s.lipschitzFinal}};
+              {"converged", s.converged},
+              {"iterations", s.iterations},
+              {"z", s.z},
+              {"objective", s.objective},
+              {"grad_norm", s.gradNorm},
+              {"seconds", s.seconds},
+              {"cpu_seconds", s.cpuSeconds},
+              {"state_solves", s.stateSolves},
+              {"adjoint_solves", s.adjointSolves},
+              {"state_iters", s.stateIters},
+              {"adjoint_iters", s.adjointIters},
+              {"state_seconds", s.stateSeconds},
+              {"adjoint_seconds", s.adjointSeconds},
+              {"fallbacks", s.fallbacks},
+              {"uncertified", s.uncertified},
+              {"probe_gradients", s.probeGradients},
+              {"probe_seconds", s.probeSeconds},
+              {"step_initial", s.stepInitial},
+              {"step_final", s.stepFinal},
+              {"lipschitz_initial", s.lipschitzInitial},
+              {"lipschitz_final", s.lipschitzFinal}};
     if (std::isfinite(s.dataResidual)) j["data_residual"] = s.dataResidual;  // discrepancy stop only
     return j;
 }
@@ -132,7 +132,9 @@ void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows
         "state_iters,adjoint_iters,state_residual,adjoint_residual,tau_R,tau_psi,gamma1,gamma2,h12_ratio\n";
     auto o = std::back_inserter(t);
     for (const auto& r : rows)
-        std::format_to(o, "{},{:.10g},{:.10g},{:.10g},{:.10g},{:d},{:d},{},{},{},{},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g},{:.10g}\n",
+        std::format_to(o,
+                       "{},{:.10g},{:.10g},{:.10g},{:.10g},{:d},{:d},{},{},{},{},{:.10g},{:.10g},{:.10g},{:.10g},{:."
+                       "10g},{:.10g},{:.10g}\n",
                        r.k, r.elapsed, r.objective, r.gradNorm, r.step, r.fallback, r.certified, r.stateSolves,
                        r.adjointSolves, r.stateIters, r.adjointIters, r.stateResidual, r.adjointResidual, r.tauR,
                        r.tauPsi, r.gamma1, r.gamma2, r.h12);
@@ -154,7 +156,9 @@ void writeMeasurements(const fs::path& file, const problems::Measurements& m) {
 void writeSnapshots(const fs::path& file, const problems::Field& L, const std::vector<SnapshotRecorder::Snapshot>& ss) {
     std::string t;
     auto o = std::back_inserter(t);
-    std::format_to(o, "# rows={} cols={} nz={} column-major; line 2: node coordinates; then k,elapsed,objective,grad_norm,z...,u...\n",
+    std::format_to(o,
+                   "# rows={} cols={} nz={} column-major; line 2: node coordinates; then "
+                   "k,elapsed,objective,grad_norm,z...,u...\n",
                    L.rows, L.cols, ss.front().z.size());
     for (std::size_t i = 0; i < L.x.size(); ++i) std::format_to(o, "{}{:.10g}", i ? "," : "", L.x[i]);
     t += '\n';
@@ -198,14 +202,18 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         json path = json::array();
         for (const auto& st : dr.path) {
             const auto& sm = st.result.summary;
-            path.push_back({{"alpha", st.alpha}, {"data_residual", st.residual}, {"iterations", sm.iterations},
-                            {"seconds", sm.seconds}, {"stop_reason", instrument::toString(sm.reason)}, {"z", sm.z}});
+            path.push_back({{"alpha", st.alpha},
+                            {"data_residual", st.residual},
+                            {"iterations", sm.iterations},
+                            {"seconds", sm.seconds},
+                            {"stop_reason", instrument::toString(sm.reason)},
+                            {"z", sm.z}});
             if (verbose)
                 std::println(stderr, "simopt: alpha = {:.4g}: |P u - d| = {:.4g} (target {:.4g}), {} iterations",
                              st.alpha, st.residual, dr.target, sm.iterations);
         }
-        discrepancy = {{"tau", d.tau}, {"delta", d.delta}, {"target", dr.target}, {"found", dr.found},
-                       {"chosen", dr.chosen}, {"path", path}};
+        discrepancy = {{"tau", d.tau},      {"delta", d.delta},    {"target", dr.target},
+                       {"found", dr.found}, {"chosen", dr.chosen}, {"path", path}};
         start = dr.step().start;
         finishBuild(e, dr.alpha());
     }
@@ -239,10 +247,15 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     if (const auto* ctl = m.controller()) {
         rec_["tolerance_controller"] = ctl->describe();
         if (auto* cg = dynamic_cast<const oracle::CalibratedGamma*>(ctl))
-            rec_["calibration"] = {{"D_R", cg->dR()}, {"D_psi", cg->dPsi()}, {"w_R", cg->weightR()},
-                                   {"probes", cg->probes()}, {"scale", cg->scale()}};
+            rec_["calibration"] = {{"D_R", cg->dR()},
+                                   {"D_psi", cg->dPsi()},
+                                   {"w_R", cg->weightR()},
+                                   {"probes", cg->probes()},
+                                   {"scale", cg->scale()}};
         if (auto* cc = dynamic_cast<const oracle::CertifiedGamma*>(ctl))
-            rec_["certification"] = {{"D_R", cc->dR()}, {"D_psi", cc->dPsi()}, {"w_R", cc->weightR()},
+            rec_["certification"] = {{"D_R", cc->dR()},
+                                     {"D_psi", cc->dPsi()},
+                                     {"w_R", cc->weightR()},
                                      {"recomputations", cc->recomputations()},
                                      {"constants_seconds", cc->constantsSeconds()},
                                      {"gradient_bound_misses", cc->gradientBoundMisses()}};
@@ -251,8 +264,11 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
         rec_["bfgs"] = {{"updates", b->updates()}, {"skips", b->skips()}, {"resets", b->resets()}};
     rec_["summary"] = summaryJson(s);
     if (e.noise.level > 0.0)
-        rec_["data"] = {{"noise", e.noise.level}, {"seed", e.noise.seed}, {"delta", e.noise.delta},
-                        {"clean", e.noise.clean}, {"noisy", e.noise.noisy}};
+        rec_["data"] = {{"noise", e.noise.level},
+                        {"seed", e.noise.seed},
+                        {"delta", e.noise.delta},
+                        {"clean", e.noise.clean},
+                        {"noisy", e.noise.noisy}};
     if (!discrepancy.is_null()) {
         rec_["discrepancy"] = discrepancy;
         rec_["z_start"] = start;
@@ -262,8 +278,8 @@ RunOutput runExperiment(const json& resolved, bool verbose) {
     if (!res.warnings.empty()) rec_["warnings"] = res.warnings;
     if (out.value("reference_gradient", true) && !s.z.empty() && allFinite(s.z)) {
         const auto ref = oracle::referenceGradient(*e.problem, s.z);
-        rec_["reference"] = {{"grad_norm", ref.gradNorm}, {"objective", ref.objective},
-                             {"grad", ref.grad}, {"ok", ref.ok}};
+        rec_["reference"] = {
+            {"grad_norm", ref.gradNorm}, {"objective", ref.objective}, {"grad", ref.grad}, {"ok", ref.ok}};
         if (verbose) std::println(stderr, "simopt: reference |grad F(z*)| = {:.4g}", ref.gradNorm);
     }
     rec_["build"] = buildInfo();
@@ -293,8 +309,16 @@ json checkGradient(const json& resolved, double tol) {
             {"finite_difference", c.finiteDifference},
             {"relative_error", c.relativeError},
             {"exact_solver", p->providesExactSolve()},
-            {"taylor", {{"direction", t.direction}, {"slope", t.slope}, {"eps", t.eps}, {"r1", t.r1}, {"r2", t.r2},
-                        {"order1", t.order1}, {"order2", t.order2}, {"order", t.order}, {"passed", t.passed}}}};
+            {"taylor",
+             {{"direction", t.direction},
+              {"slope", t.slope},
+              {"eps", t.eps},
+              {"r1", t.r1},
+              {"r2", t.r2},
+              {"order1", t.order1},
+              {"order2", t.order2},
+              {"order", t.order},
+              {"passed", t.passed}}}};
 }
 
 }  // namespace simopt::app

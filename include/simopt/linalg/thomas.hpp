@@ -94,8 +94,7 @@ public:
 
     /// Same as solveBatched, but adds the solution into `acc` (acc[i*ldAcc+s] += x_i,s) during
     /// the backward pass, saving one pass over memory (used by AF1: U <- U + C).
-    void solveBatchedAccumulate(double* x, int count, std::ptrdiff_t ld, double* acc,
-                                std::ptrdiff_t ldAcc) const;
+    void solveBatchedAccumulate(double* x, int count, std::ptrdiff_t ld, double* acc, std::ptrdiff_t ldAcc) const;
 
 private:
     int n_ = 0;

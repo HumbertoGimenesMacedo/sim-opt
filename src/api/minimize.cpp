@@ -6,8 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <format>
+#include <limits>
 
 #include "simopt/oracle/curvature.hpp"
 #include "simopt/tools.hpp"
@@ -50,9 +50,12 @@ GammaOptions::Kind gammaKindOf(const GammaOptions& g, const problems::Problem& p
 std::optional<double> oracleZeta(const Options& o, const problems::Problem& p, const optim::H8Params& h8) {
     if (o.oracle.kind != OracleOptions::Kind::Artea) return 0.0;
     switch (gammaKindOf(o.oracle.gamma, p)) {
-        case GammaOptions::Kind::Certified: return o.oracle.gamma.certified.safety * h8.c1p / h8.c2p;
-        case GammaOptions::Kind::Calibrated: return o.oracle.gamma.calibrated.safety * h8.c1p / h8.c2p;
-        default: return std::nullopt;
+        case GammaOptions::Kind::Certified:
+            return o.oracle.gamma.certified.safety * h8.c1p / h8.c2p;
+        case GammaOptions::Kind::Calibrated:
+            return o.oracle.gamma.calibrated.safety * h8.c1p / h8.c2p;
+        default:
+            return std::nullopt;
     }
 }
 
@@ -94,8 +97,12 @@ Minimizer::Minimizer(std::shared_ptr<const problems::Problem> problem, Options o
                         "certified gamma: the problem must provide errorConstants() (use Calibrated otherwise)");
                 ctl = std::make_unique<oracle::CertifiedGamma>(p, g.certified);
                 break;
-            case GammaOptions::Kind::Calibrated: ctl = std::make_unique<oracle::CalibratedGamma>(g.calibrated); break;
-            case GammaOptions::Kind::Fixed: ctl = std::make_unique<oracle::FixedGamma>(g.gamma1, g.gamma2); break;
+            case GammaOptions::Kind::Calibrated:
+                ctl = std::make_unique<oracle::CalibratedGamma>(g.calibrated);
+                break;
+            case GammaOptions::Kind::Fixed:
+                ctl = std::make_unique<oracle::FixedGamma>(g.gamma1, g.gamma2);
+                break;
             case GammaOptions::Kind::Scheduled:
                 require(static_cast<bool>(g.schedule), "scheduled gamma: GammaOptions::schedule is empty");
                 ctl = std::make_unique<oracle::ScheduledGamma>(g.gamma1, g.gamma2, g.schedule, g.scheduleName);
@@ -105,7 +112,8 @@ Minimizer::Minimizer(std::shared_ptr<const problems::Problem> problem, Options o
                 ctl = g.custom(p);
                 require(ctl != nullptr, "custom gamma: the factory returned no controller");
                 break;
-            case GammaOptions::Kind::Auto: break;  // resolved by gammaKindOf
+            case GammaOptions::Kind::Auto:
+                break;  // resolved by gammaKindOf
         }
         oracle_ = std::make_unique<oracle::ArteaOracle>(p, std::move(ctl), oo.artea);
     }
@@ -113,8 +121,12 @@ Minimizer::Minimizer(std::shared_ptr<const problems::Problem> problem, Options o
     // ---- direction, always under the H.8 safeguard ----
     std::unique_ptr<optim::DirectionRule> inner;
     switch (opt_.direction.kind) {
-        case DirectionOptions::Kind::SteepestDescent: inner = std::make_unique<optim::SteepestDescent>(); break;
-        case DirectionOptions::Kind::Bfgs: inner = std::make_unique<optim::Bfgs>(p.designDim(), opt_.direction.bfgs); break;
+        case DirectionOptions::Kind::SteepestDescent:
+            inner = std::make_unique<optim::SteepestDescent>();
+            break;
+        case DirectionOptions::Kind::Bfgs:
+            inner = std::make_unique<optim::Bfgs>(p.designDim(), opt_.direction.bfgs);
+            break;
         case DirectionOptions::Kind::Custom:
             require(static_cast<bool>(opt_.direction.custom), "custom direction: DirectionOptions::custom is empty");
             inner = opt_.direction.custom(p.designDim());
@@ -126,9 +138,9 @@ Minimizer::Minimizer(std::shared_ptr<const problems::Problem> problem, Options o
     // ---- step ----
     const StepOptions& so = opt_.step;
     optim::StepRule step;
-    step.kind = so.kind == StepOptions::Kind::Constant      ? optim::StepRule::Kind::Constant
-                : so.kind == StepOptions::Kind::Diminishing ? optim::StepRule::Kind::Diminishing
-                                                            : optim::StepRule::Kind::Theory;
+    step.kind = so.kind == StepOptions::Kind::Constant ? optim::StepRule::Kind::Constant
+        : so.kind == StepOptions::Kind::Diminishing    ? optim::StepRule::Kind::Diminishing
+                                                       : optim::StepRule::Kind::Theory;
     step.b = so.b;
     if (so.kind == StepOptions::Kind::Theory) {
         double zeta;
@@ -188,10 +200,10 @@ Result Minimizer::run(const Vec& z0) {
     if (opt_.step.kind == StepOptions::Kind::Constant && opt_.step.checkAdmissible) {
         const StepBound b = admissibleStep(*problem_, z0, opt_);
         if (step().t > b.tMax)
-            r.warnings.push_back(std::format(
-                "constant step t = {:g} exceeds the H.13 bound {:g} at z0 (L = {:g}, zeta = {:g}): "
-                "convergence is not guaranteed",
-                step().t, b.tMax, b.lipschitz, b.zeta));
+            r.warnings.push_back(
+                std::format("constant step t = {:g} exceeds the H.13 bound {:g} at z0 (L = {:g}, zeta = {:g}): "
+                            "convergence is not guaranteed",
+                            step().t, b.tMax, b.lipschitz, b.zeta));
     }
     r.summary = optimizer_->run(z0);
     r.oracle = oracle_->name();

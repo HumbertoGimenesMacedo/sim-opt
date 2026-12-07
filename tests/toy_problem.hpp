@@ -87,9 +87,7 @@ public:
         c.dependsOnZ = false;
         return c;
     }
-    simopt::Field stateField(const State& s) const {
-        return {"u", M_, 1, x_, s.u};
-    }
+    simopt::Field stateField(const State& s) const { return {"u", M_, 1, x_, s.u}; }
     simopt::Measurements measurements() const {
         simopt::Measurements m;
         for (int i = 0; i < M_; ++i) {

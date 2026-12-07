@@ -28,8 +28,7 @@ struct SorSafeguards {
 
 /// y has M+2 entries: y[0] and y[M+1] are the (fixed) Dirichlet values, y[1..M] the initial guess
 /// on entry and the solution on exit. f and c have M+2 entries (f[0], f[M+1] unused; c is scratch).
-SolveReport sorTridiagonal(double sub, double diag, double sup, double omega, const double* f,
-                           double* y, double* c, int M, const SolveControl& ctl,
-                           const SorSafeguards& sg = {});
+SolveReport sorTridiagonal(double sub, double diag, double sup, double omega, const double* f, double* y, double* c,
+                           int M, const SolveControl& ctl, const SorSafeguards& sg = {});
 
 }  // namespace simopt::linalg

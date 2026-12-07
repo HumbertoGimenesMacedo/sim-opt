@@ -3,9 +3,10 @@
 #include "simopt/app/config.hpp"
 
 #include <algorithm>
+#include <format>
 #include <map>
-#include <set>
 #include <ranges>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -40,29 +41,33 @@ using KeySet = std::set<std::string>;
 /// that does not exist; it is rejected instead of being silently ignored.
 const KeySet& sectionKeys(const std::string& section, const std::string& variant) {
     static const std::map<std::string, KeySet> keys = {
-        {"", {"schema_version", "preset", "method", "problem", "z0", "oracle", "direction", "step", "stop",
-              "output", "label", "data", "regularization"}},
-        {"problem/ode", {"type", "M", "nP", "z_ref", "lambda", "lambda_target", "omega", "state_guess",
-                         "adjoint_guess"}},
-        {"problem/laplace", {"type", "M", "degree", "z_ref", "nu", "seed", "n_alpha", "alpha_range", "state_guess",
-                             "adjoint_guess", "gmres_restart", "gmres_max_restarts", "gmres_reorth",
-                             "precond_omega"}},
-        {"oracle", {"type", "tau_R", "tau_psi", "gamma", "rho_R", "rho_psi", "floor_R", "floor_psi", "ceil_R",
-                    "ceil_psi", "initial_tau_R", "initial_tau_psi", "max_state_tries", "max_adjoint_tries"}},
+        {"",
+         {"schema_version", "preset", "method", "problem", "z0", "oracle", "direction", "step", "stop", "output",
+          "label", "data", "regularization"}},
+        {"problem/ode",
+         {"type", "M", "nP", "z_ref", "lambda", "lambda_target", "omega", "state_guess", "adjoint_guess"}},
+        {"problem/laplace",
+         {"type", "M", "degree", "z_ref", "nu", "seed", "n_alpha", "alpha_range", "state_guess", "adjoint_guess",
+          "gmres_restart", "gmres_max_restarts", "gmres_reorth", "precond_omega"}},
+        {"oracle",
+         {"type", "tau_R", "tau_psi", "gamma", "rho_R", "rho_psi", "floor_R", "floor_psi", "ceil_R", "ceil_psi",
+          "initial_tau_R", "initial_tau_psi", "max_state_tries", "max_adjoint_tries"}},
         {"gamma/fixed", {"type", "gamma1", "gamma2"}},
         {"gamma/scheduled", {"type", "gamma1", "gamma2", "schedule", "p"}},
-        {"gamma/calibrated", {"type", "zeta_safety", "error_feedback", "feedback_target", "d_margin",
-                              "first_probe_gap", "probe_growth", "loose_factor", "gamma_min", "gamma_max",
-                              "max_change", "cost_split"}},
+        {"gamma/calibrated",
+         {"type", "zeta_safety", "error_feedback", "feedback_target", "d_margin", "first_probe_gap", "probe_growth",
+          "loose_factor", "gamma_min", "gamma_max", "max_change", "cost_split"}},
         {"gamma/certified", {"type", "zeta_safety", "cost_split", "max_inflation"}},
         {"direction", {"type", "curvature", "kappa", "powell_delta", "h0", "reset_after_fallbacks", "h8"}},
         {"h8", {"c1p", "c2p", "length", "test", "c3"}},
         // *_value: resolved values written back by build(), so a run's own config can be re-run
-        {"step", {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value",
-                  "zeta_value", "factor_value", "t_value", "check_admissible"}},
+        {"step",
+         {"type", "t", "b", "theta", "adapt", "lipschitz", "zeta", "theta_value", "adapt_value", "zeta_value",
+          "factor_value", "t_value", "check_admissible"}},
         {"stop", {"grad_tol", "max_iters", "max_time", "divergence_factor", "stop_if_not_certified", "discrepancy"}},
         {"data", {"noise", "seed", "tau", "delta_value"}},
-        {"regularization", {"alpha", "operator", "prior", "alpha0", "factor", "max_steps", "continuation", "alpha_value"}},
+        {"regularization",
+         {"alpha", "operator", "prior", "alpha0", "factor", "max_steps", "continuation", "alpha_value"}},
         {"output", {"dir", "iterations", "every", "fields", "reference_gradient", "check_h12_every", "snapshots"}},
     };
     const std::string id = variant.empty() ? section : section + "/" + variant;
@@ -106,9 +111,9 @@ void checkObject(const json& obj, const std::string& path, const KeySet& allowed
             const std::size_t dd = editDistance(key, k);
             if (dd < bestD) bestD = dd, best = k;
         }
-        const std::string full = path.empty() ? key : path + "." + key;
-        std::string msg = "unknown configuration key '" + full + "'";
-        if (!best.empty()) msg += " (did you mean '" + (path.empty() ? best : path + "." + best) + "'?)";
+        const std::string prefix = path.empty() ? std::string() : path + ".";
+        std::string msg = std::format("unknown configuration key '{}{}'", prefix, key);
+        if (!best.empty()) msg += std::format(" (did you mean '{}{}'?)", prefix, best);
         throw ConfigError(msg);
     }
 }

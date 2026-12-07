@@ -7,9 +7,9 @@
 #include <cmath>
 #include <limits>
 
-#include "gallery.hpp"
 #include <sstream>
 #include <string>
+#include "gallery.hpp"
 #include "simopt/core/rng.hpp"
 #include "simopt/inverse.hpp"
 #include "simopt/oracle/artea.hpp"
@@ -117,7 +117,8 @@ TEST_CASE("every problem predicts its data and can replace it", "[inverse]") {
 TEST_CASE("the Tikhonov term: objective, gradient by the Taylor test, step and description", "[inverse]") {
     auto inner = makeProblem(smallReaction());
     const Vec z = {0.2, 0.5, 0.1, 0.0, 0.3, 0.6, 0.2};
-    for (auto op : {problems::TikhonovOptions::Operator::Identity, problems::TikhonovOptions::Operator::FirstDifference}) {
+    for (auto op :
+         {problems::TikhonovOptions::Operator::Identity, problems::TikhonovOptions::Operator::FirstDifference}) {
         problems::TikhonovOptions t;
         t.alpha = 0.3;
         t.op = op;
@@ -153,7 +154,8 @@ TEST_CASE("the Tikhonov term: objective, gradient by the Taylor test, step and d
 TEST_CASE("certified gamma keeps H.12 on a regularized problem", "[inverse]") {
     auto inner = makeProblem(smallReaction());
     addNoise(*inner, 0.01, 2);
-    const auto p = problems::tikhonov(inner, {.alpha = 1e-3, .op = problems::TikhonovOptions::Operator::FirstDifference});
+    const auto p =
+        problems::tikhonov(inner, {.alpha = 1e-3, .op = problems::TikhonovOptions::Operator::FirstDifference});
     oracle::CertifiedGamma::Options co;
     co.safety = 1.0 - 1e-9;
     auto ctlr = std::make_unique<oracle::CertifiedGamma>(*p, co);

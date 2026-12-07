@@ -6,9 +6,8 @@
 
 namespace simopt::linalg {
 
-SolveReport sorTridiagonal(double sub, double diag, double sup, double omega, const double* f,
-                           double* y, double* c, int M, const SolveControl& ctl,
-                           const SorSafeguards& sg) {
+SolveReport sorTridiagonal(double sub, double diag, double sup, double omega, const double* f, double* y, double* c,
+                           int M, const SolveControl& ctl, const SorSafeguards& sg) {
     Stopwatch sw;
     SolveReport rep;
     const double tol2 = ctl.tol * ctl.tol;

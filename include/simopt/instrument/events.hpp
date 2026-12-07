@@ -22,18 +22,35 @@ struct IterationEvent {
     const oracle::OracleResult* oracle = nullptr;
 };
 
-enum class StopReason { Converged, MaxIterations, MaxTime, Diverged, SolverFailure, NotCertified, UserRequested, Discrepancy };
+enum class StopReason {
+    Converged,
+    MaxIterations,
+    MaxTime,
+    Diverged,
+    SolverFailure,
+    NotCertified,
+    UserRequested,
+    Discrepancy
+};
 
 inline const char* toString(StopReason r) {
     switch (r) {
-        case StopReason::Converged: return "converged";
-        case StopReason::MaxIterations: return "max_iterations";
-        case StopReason::MaxTime: return "max_time";
-        case StopReason::Diverged: return "diverged";
-        case StopReason::SolverFailure: return "solver_failure";
-        case StopReason::NotCertified: return "not_certified";
-        case StopReason::UserRequested: return "user_requested";
-        case StopReason::Discrepancy: return "discrepancy";
+        case StopReason::Converged:
+            return "converged";
+        case StopReason::MaxIterations:
+            return "max_iterations";
+        case StopReason::MaxTime:
+            return "max_time";
+        case StopReason::Diverged:
+            return "diverged";
+        case StopReason::SolverFailure:
+            return "solver_failure";
+        case StopReason::NotCertified:
+            return "not_certified";
+        case StopReason::UserRequested:
+            return "user_requested";
+        case StopReason::Discrepancy:
+            return "discrepancy";
     }
     return "?";
 }

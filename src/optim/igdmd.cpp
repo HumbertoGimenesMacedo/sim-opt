@@ -42,9 +42,9 @@ using instrument::IterationEvent;
 using instrument::RunSummary;
 using instrument::StopReason;
 
-Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step,
-             StoppingRule stop, const instrument::EventBus* bus)
-    : oracle_(oracle), dir_(std::move(direction)), step_(step), stop_(stop), bus_(bus) {
+Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step, StoppingRule stop,
+             const instrument::EventBus* bus)
+    : oracle_(oracle), dir_(std::move(direction)), step_(std::move(step)), stop_(stop), bus_(bus) {
     require(dir_ != nullptr, "igdmd: direction rule required");
     require(step_.kind == StepRule::Kind::Theory || step_.t > 0, "igdmd: step size must be > 0");
     require(step_.kind != StepRule::Kind::Theory || (step_.theta > 0 && step_.factor > 0),
@@ -113,14 +113,22 @@ RunSummary Igdmd::run(const Vec& z0) {
         // ---- stopping rules ----
         bool stop = true;
         if (o.ok && stop_.discrepancy > 0) sum.dataResidual = dataResidual();
-        if (!o.ok) sum.reason = StopReason::SolverFailure;
-        else if (stop_.discrepancy > 0 && sum.dataResidual <= stop_.discrepancy) sum.reason = StopReason::Discrepancy;
-        else if (g < stop_.gradTol) sum.reason = StopReason::Converged;
-        else if (!std::isfinite(g) || (k > 0 && g > stop_.divergenceFactor * g0)) sum.reason = StopReason::Diverged;
-        else if (stop_.stopIfNotCertified && !o.certified) sum.reason = StopReason::NotCertified;
-        else if (k + 1 >= stop_.maxIters) sum.reason = StopReason::MaxIterations;
-        else if (elapsed > stop_.maxSeconds) sum.reason = StopReason::MaxTime;
-        else stop = false;
+        if (!o.ok)
+            sum.reason = StopReason::SolverFailure;
+        else if (stop_.discrepancy > 0 && sum.dataResidual <= stop_.discrepancy)
+            sum.reason = StopReason::Discrepancy;
+        else if (g < stop_.gradTol)
+            sum.reason = StopReason::Converged;
+        else if (!std::isfinite(g) || (k > 0 && g > stop_.divergenceFactor * g0))
+            sum.reason = StopReason::Diverged;
+        else if (stop_.stopIfNotCertified && !o.certified)
+            sum.reason = StopReason::NotCertified;
+        else if (k + 1 >= stop_.maxIters)
+            sum.reason = StopReason::MaxIterations;
+        else if (elapsed > stop_.maxSeconds)
+            sum.reason = StopReason::MaxTime;
+        else
+            stop = false;
 
         if (stop) {
             if (publish) {

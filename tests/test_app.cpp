@@ -35,8 +35,11 @@ TEST_CASE("Bad configuration is reported, not silently accepted", "[app]") {
 }
 
 TEST_CASE("A small run converges end to end", "[app][integration]") {
-    json user = {{"preset", "recommended"}, {"method", "ibfgs"}, {"problem", {{"type", "ode"}, {"M", 16}}},
-                 {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}}}};
+    json user = {{"preset", "recommended"},
+                 {"method", "ibfgs"},
+                 {"problem", {{"type", "ode"}, {"M", 16}}},
+                 {"stop", {{"grad_tol", 1e-5}}},
+                 {"output", {{"dir", ""}}}};
     const auto out = runExperiment(resolve(user), false);
     CHECK(out.summary.converged);
     CHECK(out.record["reference"]["grad_norm"].get<double>() < 3e-5);
@@ -82,7 +85,9 @@ TEST_CASE("Every preset passes the key check, and a run's own config can be re-r
 }
 
 TEST_CASE("Changing the gamma type replaces the preset's gamma block", "[app]") {
-    const json c = resolve({{"preset", "thesis"}, {"method", "igd"}, {"problem", {{"type", "ode"}}},
+    const json c = resolve({{"preset", "thesis"},
+                            {"method", "igd"},
+                            {"problem", {{"type", "ode"}}},
                             {"oracle", {{"gamma", {{"type", "certified"}}}}}});
     CHECK(c["oracle"]["gamma"]["type"] == "certified");
     CHECK_FALSE(c["oracle"]["gamma"].contains("gamma1"));
@@ -90,8 +95,11 @@ TEST_CASE("Changing the gamma type replaces the preset's gamma block", "[app]") 
 
 TEST_CASE("Snapshots are log-spaced, include k = 0 and the last iterate", "[app]") {
     for (const char* prob : {"ode", "laplace"}) {
-        json user = {{"preset", "recommended"}, {"method", "ibfgs"}, {"problem", {{"type", prob}, {"M", 16}}},
-                     {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}}}};
+        json user = {{"preset", "recommended"},
+                     {"method", "ibfgs"},
+                     {"problem", {{"type", prob}, {"M", 16}}},
+                     {"stop", {{"grad_tol", 1e-5}}},
+                     {"output", {{"dir", ""}}}};
         const json c = resolve(user);
         Experiment e = build(c);
         SnapshotRecorder snaps(*e.problem, e.minimizer->oracle(), 10);
@@ -113,8 +121,11 @@ TEST_CASE("Snapshots are log-spaced, include k = 0 and the last iterate", "[app]
 
 TEST_CASE("The JSON layer only translates: the library gives the same run", "[app][api]") {
     for (const char* method : {"gd", "igd", "ibfgs"}) {
-        json user = {{"preset", "recommended"}, {"method", method}, {"problem", {{"type", "laplace"}, {"M", 12}}},
-                     {"stop", {{"grad_tol", 1e-5}}}, {"output", {{"dir", ""}, {"reference_gradient", false}}}};
+        json user = {{"preset", "recommended"},
+                     {"method", method},
+                     {"problem", {{"type", "laplace"}, {"M", 12}}},
+                     {"stop", {{"grad_tol", 1e-5}}},
+                     {"output", {{"dir", ""}, {"reference_gradient", false}}}};
         const json c = resolve(user);
         const auto viaApp = runExperiment(c, false).summary;
         const auto viaLib = minimize(buildProblem(c.at("problem")), c.at("z0").get<Vec>(), optionsFromJson(c)).summary;
@@ -126,7 +137,8 @@ TEST_CASE("The JSON layer only translates: the library gives the same run", "[ap
 
 TEST_CASE("configuration: noise, regularization and the discrepancy stop", "[inverse][app]") {
     using app::json;
-    json base = {{"problem", {{"type", "ode"}}}, {"stop", {{"max_time", 60}}}, {"output", {{"reference_gradient", false}}}};
+    json base = {
+        {"problem", {{"type", "ode"}}}, {"stop", {{"max_time", 60}}}, {"output", {{"reference_gradient", false}}}};
     // defaults leave the run unchanged
     const json c0 = app::resolve(base);
     CHECK(c0["data"]["noise"] == 0.0);
@@ -139,8 +151,9 @@ TEST_CASE("configuration: noise, regularization and the discrepancy stop", "[inv
     // the discrepancy stop needs noisy data
     CHECK_THROWS_AS(app::build(app::resolve(base, {"stop.discrepancy=true"})), ConfigError);
     // noise, Tikhonov with alpha given, discrepancy stop
-    const json c1 = app::resolve(base, {"data.noise=0.01", "regularization.alpha=0.01",
-                                        "regularization.operator=first_difference", "stop.discrepancy=true"});
+    const json c1 = app::resolve(base,
+                                 {"data.noise=0.01", "regularization.alpha=0.01",
+                                  "regularization.operator=first_difference", "stop.discrepancy=true"});
     auto e1 = app::build(c1);
     CHECK(e1.problem != e1.data);
     CHECK(e1.noise.delta > 0.0);

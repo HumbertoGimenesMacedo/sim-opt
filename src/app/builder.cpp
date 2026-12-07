@@ -56,7 +56,8 @@ std::shared_ptr<problems::Problem> buildProblem(const json& p) {
         o.nAlpha = get<int>(p, "n_alpha");
         const std::string ar = get<std::string>(p, "alpha_range");
         require(ar == "thesis" || ar == "legacy", "problem.alpha_range must be 'thesis' or 'legacy'");
-        o.alphaRange = ar == "thesis" ? problems::Laplace2D::AlphaRange::Thesis : problems::Laplace2D::AlphaRange::Legacy;
+        o.alphaRange =
+            ar == "thesis" ? problems::Laplace2D::AlphaRange::Thesis : problems::Laplace2D::AlphaRange::Legacy;
         o.stateGuess = parseGuess(get<std::string>(p, "state_guess"));
         o.adjointGuess = parseGuess(get<std::string>(p, "adjoint_guess"));
         const json& rs = p.at("gmres_restart");
@@ -71,7 +72,8 @@ std::shared_ptr<problems::Problem> buildProblem(const json& p) {
         o.restart.maxRestarts = get<int>(p, "gmres_max_restarts");
         const std::string ro = p.value("gmres_reorth", std::string("always"));
         require(ro == "always" || ro == "selective", "gmres_reorth: always | selective");
-        o.restart.reorth = ro == "always" ? linalg::GmresRestart::Reorth::Always : linalg::GmresRestart::Reorth::Selective;
+        o.restart.reorth =
+            ro == "always" ? linalg::GmresRestart::Reorth::Always : linalg::GmresRestart::Reorth::Selective;
         const json& po = p.at("precond_omega");
         if (po.is_string()) {
             const std::string s = po.get<std::string>();
@@ -103,10 +105,14 @@ GammaOptions parseGamma(const json& g) {
         o.gamma2 = get<double>(g, "gamma2");
         const std::string kind = get<std::string>(g, "schedule");
         const double p = g.value("p", 0.5);
-        if (kind == "power") o.schedule = [p](int k) { return std::pow(k + 1.0, -p); };
-        else if (kind == "log") o.schedule = [](int k) { return 1.0 / std::log(std::exp(1.0) + k); };
-        else if (kind == "loglog") o.schedule = [](int k) { return 1.0 / std::log(std::log(std::exp(std::exp(1.0)) + k)); };
-        else throw ConfigError("gamma.schedule must be power | log | loglog");
+        if (kind == "power")
+            o.schedule = [p](int k) { return std::pow(k + 1.0, -p); };
+        else if (kind == "log")
+            o.schedule = [](int k) { return 1.0 / std::log(std::exp(1.0) + k); };
+        else if (kind == "loglog")
+            o.schedule = [](int k) { return 1.0 / std::log(std::log(std::exp(std::exp(1.0)) + k)); };
+        else
+            throw ConfigError("gamma.schedule must be power | log | loglog");
         o.scheduleName = kind;
     } else if (type == "calibrated") {
         o.kind = GammaOptions::Kind::Calibrated;
@@ -202,11 +208,17 @@ Options optionsFromJson(const json& c) {
         opt.direction.kind = DirectionOptions::Kind::Bfgs;
         optim::BfgsOptions& b = opt.direction.bfgs;
         const std::string cur = get<std::string>(dc, "curvature");
-        if (cur == "skip_if_not_positive") b.curvature = optim::CurvaturePolicy::SkipIfNotPositive;
-        else if (cur == "noise_aware_skip") b.curvature = optim::CurvaturePolicy::NoiseAwareSkip;
-        else if (cur == "powell_damping") b.curvature = optim::CurvaturePolicy::PowellDamping;
-        else if (cur == "legacy_heuristic") b.curvature = optim::CurvaturePolicy::LegacyHeuristic;
-        else throw ConfigError("direction.curvature: skip_if_not_positive | noise_aware_skip | powell_damping | legacy_heuristic");
+        if (cur == "skip_if_not_positive")
+            b.curvature = optim::CurvaturePolicy::SkipIfNotPositive;
+        else if (cur == "noise_aware_skip")
+            b.curvature = optim::CurvaturePolicy::NoiseAwareSkip;
+        else if (cur == "powell_damping")
+            b.curvature = optim::CurvaturePolicy::PowellDamping;
+        else if (cur == "legacy_heuristic")
+            b.curvature = optim::CurvaturePolicy::LegacyHeuristic;
+        else
+            throw ConfigError(
+                "direction.curvature: skip_if_not_positive | noise_aware_skip | powell_damping | legacy_heuristic");
         b.kappa = dc.value("kappa", b.kappa);
         b.powellDelta = dc.value("powell_delta", b.powellDelta);
         const std::string h0 = get<std::string>(dc, "h0");
@@ -224,21 +236,27 @@ Options optionsFromJson(const json& c) {
     require(stype == "constant" || stype == "diminishing" || stype == "theory",
             "step.type: constant | diminishing | theory");
     StepOptions& so = opt.step;
-    so.kind = stype == "constant"      ? StepOptions::Kind::Constant
-              : stype == "diminishing" ? StepOptions::Kind::Diminishing
-                                       : StepOptions::Kind::Theory;
+    so.kind = stype == "constant" ? StepOptions::Kind::Constant
+        : stype == "diminishing"  ? StepOptions::Kind::Diminishing
+                                  : StepOptions::Kind::Theory;
     so.b = sc.value("b", 1.0);
     if (so.kind == StepOptions::Kind::Theory) {
         if (sc.contains("zeta") && sc["zeta"].is_number()) so.zeta = sc["zeta"].get<double>();
         const json& th = sc.at("theta");
-        if (th.is_string()) require(th.get<std::string>() == "auto", "step.theta: number in (0, 1) or 'auto'");
-        else so.theta = th.get<double>();
+        if (th.is_string())
+            require(th.get<std::string>() == "auto", "step.theta: number in (0, 1) or 'auto'");
+        else
+            so.theta = th.get<double>();
         const json ad = sc.value("adapt", json(true));
-        if (ad.is_string()) require(ad.get<std::string>() == "auto", "step.adapt: true | false | 'auto'");
-        else so.adapt = ad.get<bool>();
+        if (ad.is_string())
+            require(ad.get<std::string>() == "auto", "step.adapt: true | false | 'auto'");
+        else
+            so.adapt = ad.get<bool>();
         const json& L = sc.at("lipschitz");
-        if (L.is_number()) so.lipschitz = L.get<double>();
-        else require(L.get<std::string>() == "hessian", "step.lipschitz: number | hessian");
+        if (L.is_number())
+            so.lipschitz = L.get<double>();
+        else
+            require(L.get<std::string>() == "hessian", "step.lipschitz: number | hessian");
     } else if (!sc.at("t").is_string()) {
         so.t = sc.at("t").get<double>();
     } else {
@@ -264,8 +282,10 @@ Options optionsFromJson(const json& c) {
 problems::TikhonovOptions tikhonovFromJson(const json& c, const Vec& z0) {
     problems::TikhonovOptions t;
     const json r = c.value("regularization", json::object());
-    if (r.contains("alpha_value")) t.alpha = r["alpha_value"].get<double>();
-    else if (r.contains("alpha") && r["alpha"].is_number()) t.alpha = r["alpha"].get<double>();
+    if (r.contains("alpha_value"))
+        t.alpha = r["alpha_value"].get<double>();
+    else if (r.contains("alpha") && r["alpha"].is_number())
+        t.alpha = r["alpha"].get<double>();
     require(t.alpha >= 0.0, "regularization.alpha must be >= 0");
     const std::string op = r.value("operator", std::string("identity"));
     require(op == "identity" || op == "first_difference", "regularization.operator: identity | first_difference");

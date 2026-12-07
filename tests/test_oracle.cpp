@@ -1,8 +1,8 @@
 // Oracle invariants: ARTEA's acceptance tests (Alg. 7), the error condition H.12 when certified
 // with gamma <= zeta/(2D), and the bookkeeping fixed in this version.
-#include <cstdio>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdio>
 
 #include <cmath>
 
