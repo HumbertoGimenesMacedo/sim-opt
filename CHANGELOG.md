@@ -92,6 +92,9 @@ and the project uses [semantic versioning](https://semver.org/).
   `SIMOPT_BUILD_PYTHON`; tests in `tests/python`, example `examples/python/heat_source_rod.py`, CI
   on Linux (pip) and Windows (MinGW-w64). Same optimization path and speed as the command line.
 
+- `docs/ARCHITECTURE.md` in English; the Portuguese original is `docs/ARCHITECTURE.pt.md`. Both
+  end with the changes of version 3.
+
 ### Fixed
 
 - A solver that reports no work is charged its iterations in the certified controller's
