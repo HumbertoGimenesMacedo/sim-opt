@@ -305,6 +305,36 @@ Every choice of the thesis is an option, and the optional members of your proble
 The [tutorial](https://humbertogimenesmacedo.github.io/sim-opt/tutorial.html) builds the example
 step by step, and [`examples/options_tour.cpp`](examples/options_tour.cpp) runs every option.
 
+### From Python
+
+The same engine is a Python module (nanobind; not on PyPI). `pip install .` at the root of the
+repository builds it (a C++23 compiler is needed); vectors are NumPy arrays, and the run itself
+happens in C++ without the GIL.
+
+```python
+import simopt
+
+p = simopt.problem("conductivity")                      # the thesis and gallery problems by name
+r = simopt.minimize(p, simopt.default_z0("conductivity"))
+print(r.stop, r.iterations, r.z)
+
+opt = simopt.Options.igd()                              # every option of simopt::Options
+opt.stop.grad_tol = 1e-8
+simopt.minimize(p, r.z, opt, callback=lambda it: print(it.k, it.grad_norm), every=1000)
+simopt.run({"problem": {"type": "beam"}})              # a configuration, as `simopt run` does
+```
+
+A problem can also be written in Python: any object with `design_dim()`, `make_state()`,
+`solve_state(z, tol, state)`, `solve_adjoint(z, tol, state)`, `objective(z, state)` and
+`gradient(z, state)`, where the solves iterate until the residual 2-norm is below `tol`. Optional
+methods add the same features as in C++: `error_constants(z)` for certified γ, `solve_exact`,
+`measurements` / `set_data` / `predictions` for noisy data, and others.
+[`examples/python/heat_source_rod.py`](examples/python/heat_source_rod.py) is complete. It finds
+the source of a diffusion-reaction rod, $`\mathbf{A}\,\mathbf{u}(\mathbf{z}) = \mathbf{B}\,\mathbf{z}`$,
+with conjugate gradients written in NumPy, and reaches $`\mathbf{z}_{\mathrm{true}}`$ in 542
+iterations (0.15 s) with certified γ. The checks (`check_gradient`, `taylor_test`), `add_noise`,
+`tikhonov` and `discrepancy_principle` take either kind of problem.
+
 ## Gallery
 
 Six inverse problems written against the same contract
@@ -657,6 +687,7 @@ scripted in [`experiments/`](experiments) and documented, with their tables, in
 | [`docs/PARAMETERS.md`](docs/PARAMETERS.md) | every parameter, its default and the study behind it |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | design notes, written with the thesis (in Portuguese) |
 | [`python/README.md`](python/README.md) | the `simopt-analysis` package: readers, figures, animations, sweeps |
+| [`python/simopt`](python/simopt/__init__.py) | the Python module: API and the protocol of a problem written in Python |
 | [`CHANGELOG.md`](CHANGELOG.md) | what changed between versions |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | building, testing and proposing changes |
 
@@ -671,6 +702,7 @@ events and never do I/O.
 | `oracle` | `ArteaOracle` with fixed, scheduled, calibrated and certified γ; `FixedToleranceOracle` (GD of the thesis); `DirectOracle` (exact gradient by the problem's direct solver) |
 | `optim` | `Igdmd` with constant, diminishing or H.13 steps; steepest descent, BFGS, the H.8 safeguard |
 | `app` | JSON presets with validation, the `simopt` command line, versioned run directories |
+| `python/simopt` | the Python module (nanobind): the library, the problems and the configuration layer |
 | `python/simopt_analysis` | readers, LaTeX figures, animations, sweeps |
 
 The code written during the thesis is kept for reference in [`legacy/`](legacy).
