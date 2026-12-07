@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] — 2026-12-07
+
 ### Changed
 
 - C++23 (GCC ≥ 14, Clang ≥ 18, MSVC ≥ 19.37): `std::print` and `std::format` for messages and
@@ -134,4 +136,6 @@ A complete rewrite, consistent with the thesis and the article. The methods are 
 
 The code used to produce the results of the thesis, kept for reference in [`legacy/`](legacy).
 
+[Unreleased]: https://github.com/HumbertoGimenesMacedo/sim-opt/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v3.0.0
 [2.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v2.0.0

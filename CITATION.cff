@@ -10,8 +10,8 @@ authors:
     given-names: Humberto Gimenes
     orcid: "https://orcid.org/0000-0002-0858-6283"
 license: MIT
-version: 2.0.0
-date-released: "2026-12-05"
+version: 3.0.0
+date-released: "2026-12-07"
 repository-code: "https://github.com/HumbertoGimenesMacedo/sim-opt"
 keywords:
   - PDE-constrained optimization
