@@ -17,14 +17,30 @@ namespace nb = nanobind;
 nb::object toNumpy(const Vec& v);
 Vec toVec(nb::handle h, const char* what);
 
-/// A reference to a Python object that C++ code may copy and drop without the GIL.
-using SharedObject = std::shared_ptr<nb::object>;
-inline SharedObject share(nb::object o) {
-    return SharedObject(new nb::object(std::move(o)), [](nb::object* p) {
+/// A reference to a Python object that C++ code may copy and drop without the GIL. Every copy owns a
+/// reference of its own, which is what the garbage collector counts (see optionsTraverse).
+class SharedObject {
+public:
+    explicit SharedObject(nb::object o) : o_(std::move(o)) {}
+    SharedObject(SharedObject&& s) noexcept : o_(std::move(s.o_)) {}
+    SharedObject(const SharedObject& s) {
         nb::gil_scoped_acquire gil;
-        delete p;
-    });
-}
+        o_ = s.o_;
+    }
+    SharedObject& operator=(const SharedObject&) = delete;
+    SharedObject& operator=(SharedObject&&) = delete;
+    ~SharedObject() {
+        if (!o_.is_valid()) return;
+        nb::gil_scoped_acquire gil;
+        o_.reset();
+    }
+    const nb::object& operator*() const { return o_; }
+    const nb::object* operator->() const { return &o_; }
+
+private:
+    nb::object o_;
+};
+inline SharedObject share(nb::object o) { return SharedObject(std::move(o)); }
 
 /// The name of a callable or of the class of an object, for the run record.
 inline std::string describeObject(nb::handle h) {
@@ -49,9 +65,8 @@ public:
         nb::object z = toNumpy(it.z), g = toNumpy(it.grad);
         s = toVec(object_ ? rule_->attr("propose")(it.k, z, g) : (*rule_)(it.k, z, g), "direction");
         if (s.size() != n_)
-            throw nb::value_error(("direction: expected " + std::to_string(n_) + " entries, got " +
-                                   std::to_string(s.size()))
-                                      .c_str());
+            throw nb::value_error(
+                ("direction: expected " + std::to_string(n_) + " entries, got " + std::to_string(s.size())).c_str());
     }
     void observe(const Vec& s, const Vec& y, const optim::PairInfo&) override {
         if (!observes_) return;

@@ -208,10 +208,11 @@ public:
                 const std::string k = nb::cast<std::string>(nb::str(key));
                 if (k != "state" && k != "adjoint" && k != "depends_on_z" && k != "quadratic" && k != "state_gain" &&
                     k != "grad_norm")
-                    throw nb::key_error(std::format("error_constants(): unknown key '{}' (state, adjoint, depends_on_z, "
-                                                    "quadratic, state_gain, grad_norm)",
-                                                    k)
-                                            .c_str());
+                    throw nb::key_error(
+                        std::format("error_constants(): unknown key '{}' (state, adjoint, depends_on_z, "
+                                    "quadratic, state_gain, grad_norm)",
+                                    k)
+                            .c_str());
             }
             for (const char* k : {"state", "adjoint"})
                 if (!d.contains(k))
@@ -481,8 +482,7 @@ PyResult minimizePy(nb::handle problem, const Vec& z0, std::optional<Options> op
                     bool history) {
     auto p = asProblem(problem);
     if (z0.size() != p->designDim())
-        throw nb::value_error(
-            std::format("z0 has {} entries, the problem {}", z0.size(), p->designDim()).c_str());
+        throw nb::value_error(std::format("z0 has {} entries, the problem {}", z0.size(), p->designDim()).c_str());
     if (!allFinite(z0)) throw nb::value_error("z0 has an entry that is not finite");
     if (every < 1) throw nb::value_error("every must be >= 1");
     app::IterationRecorder recorder;
@@ -521,6 +521,37 @@ nb::object runConfig(nb::handle config, nb::object overrides, bool verbose) {
     }
     return fromJson(out.record);
 }
+
+// Options can hold Python functions, whose globals often hold the Options again: the garbage
+// collector must see through it. Only Options does this, not its parts: opt.direction is a view into
+// opt, and would count the same reference twice.
+int optionsTraverse(PyObject* self, visitproc visit, void* arg) {
+    Py_VISIT(Py_TYPE(self));
+    if (!nb::inst_ready(self)) return 0;
+    const Options* o = nb::inst_ptr<Options>(self);
+    if (const auto* f = o->direction.custom.target<PyDirectionFactory>()) Py_VISIT((*f->rule).ptr());
+    if (const auto* f = o->oracle.gamma.custom.target<PyGammaFactory>()) Py_VISIT((*f->rule).ptr());
+    if (o->oracle.gamma.schedule) {
+        nb::handle h = nb::find(o->oracle.gamma.schedule);
+        Py_VISIT(h.ptr());
+    }
+    if (o->step.lipschitzAt) {
+        nb::handle h = nb::find(o->step.lipschitzAt);
+        Py_VISIT(h.ptr());
+    }
+    return 0;
+}
+int optionsClear(PyObject* self) {
+    Options* o = nb::inst_ptr<Options>(self);
+    o->direction.custom = nullptr;
+    o->oracle.gamma.custom = nullptr;
+    o->oracle.gamma.schedule = nullptr;
+    o->step.lipschitzAt = nullptr;
+    return 0;
+}
+PyType_Slot optionsSlots[] = {{Py_tp_traverse, reinterpret_cast<void*>(optionsTraverse)},
+                              {Py_tp_clear, reinterpret_cast<void*>(optionsClear)},
+                              {0, nullptr}};
 
 }  // namespace
 }  // namespace simopt::python
@@ -629,7 +660,8 @@ NB_MODULE(_simopt, m) {
             "custom", [](const GammaOptions& g) { return ruleOf<PyGammaFactory>(g.custom); },
             [](GammaOptions& g, nb::object rule) {
                 if (!nb::cast<bool>(nb::module_::import_("builtins").attr("callable")(rule)))
-                    throw nb::type_error("gamma.custom must be callable: rule(k, prev_grad_norm, zeta) -> (gamma1, gamma2)");
+                    throw nb::type_error(
+                        "gamma.custom must be callable: rule(k, prev_grad_norm, zeta) -> (gamma1, gamma2)");
                 g.custom = PyGammaFactory{share(std::move(rule))};
                 g.kind = GammaOptions::Kind::Custom;
             },
@@ -707,7 +739,8 @@ NB_MODULE(_simopt, m) {
         .def_rw("adapt", &StepOptions::adapt)
         .def_rw("zeta", &StepOptions::zeta)
         .def_rw("lipschitz", &StepOptions::lipschitz)
-        .def_rw("lipschitz_at", &StepOptions::lipschitzAt, "your own estimate of L at z (default: the Hessian's spectrum)")
+        .def_rw("lipschitz_at", &StepOptions::lipschitzAt,
+                "your own estimate of L at z (default: the Hessian's spectrum)")
         .def_rw("first_reestimate", &StepOptions::firstReestimate)
         .def_rw("check_admissible", &StepOptions::checkAdmissible);
     nb::class_<optim::StoppingRule>(m, "StoppingRule")
@@ -719,9 +752,10 @@ NB_MODULE(_simopt, m) {
         .def_rw("stop_if_not_certified", &optim::StoppingRule::stopIfNotCertified)
         .def_rw("discrepancy", &optim::StoppingRule::discrepancy,
                 "> 0: stop at the first iterate with ||P u(z_k) - d||_2 <= discrepancy (tau * delta)");
-    nb::class_<Options>(m, "Options",
-                        "Every choice of the method. Options() is IBFGS (ARTEA + BFGS); Options('igd') and Options('gd')\n"
-                        "are the other two. The keywords are shortcuts for the fields of `stop`.")
+    nb::class_<Options>(
+        m, "Options", nb::type_slots(optionsSlots),
+        "Every choice of the method. Options() is IBFGS (ARTEA + BFGS); Options('igd') and Options('gd')\n"
+        "are the other two. The keywords are shortcuts for the fields of `stop`.")
         .def(
             "__init__",
             [](Options* o, const std::string& method, std::optional<double> gradTol, std::optional<long> maxIters,
@@ -921,8 +955,9 @@ NB_MODULE(_simopt, m) {
         .def_ro("adjoint", &GradientCheck::adjoint)
         .def_ro("finite_difference", &GradientCheck::finiteDifference)
         .def_ro("relative_error", &GradientCheck::relativeError)
-        .def("__repr__",
-             [](const GradientCheck& c) { return std::format("GradientCheck(relative_error={:.3g})", c.relativeError); });
+        .def("__repr__", [](const GradientCheck& c) {
+            return std::format("GradientCheck(relative_error={:.3g})", c.relativeError);
+        });
     nb::class_<TaylorTest>(m, "TaylorTest")
         .def_ro("direction", &TaylorTest::direction)
         .def_ro("slope", &TaylorTest::slope)

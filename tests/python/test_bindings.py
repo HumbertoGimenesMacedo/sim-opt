@@ -150,6 +150,30 @@ def test_minimal_python_problem():
     assert np.linalg.norm(r.z - m.rod.z_true) < 1e-3
 
 
+def test_tolerances_are_always_numbers():
+    """The calibration probes used to ask a problem that reports only its residual for tol = nan."""
+    seen = []
+
+    class Records(Minimal):
+        def solve_state(self, z, tol, s):
+            seen.append(tol)
+            return super().solve_state(z, tol, s)
+
+        def solve_adjoint(self, z, tol, s):
+            seen.append(tol)
+            return super().solve_adjoint(z, tol, s).residual
+    for z0 in (np.zeros(5), np.full(5, 0.3)):
+        assert simopt.minimize(Records(), z0).converged
+    assert np.all(np.array(seen) > 0)
+
+
+def test_quickstart_example():
+    import quickstart
+    z_true = np.array([1.0, -0.5, 0.25, 0.8])
+    r = simopt.minimize(quickstart.HeatSource(z_true), np.zeros(4), simopt.Options(grad_tol=1e-8))
+    assert r.converged and np.allclose(r.z, z_true, atol=1e-4)
+
+
 def test_python_errors_propagate():
     class Broken(Minimal):
         def gradient(self, z, s):
@@ -295,6 +319,27 @@ def test_custom_gamma_and_lipschitz():
     assert r.converged and r.gamma.startswith("python:") and r.lipschitz_initial == 9.0 and calls
     o.oracle.gamma.custom = lambda k, g_prev, zeta: (1e-3, -1.0)
     raises(ValueError, simopt.minimize, p, z0, o)
+
+
+def test_options_holding_python_functions_are_collected():
+    import gc
+    import weakref
+
+    class Rule:
+        def propose(self, k, z, g):
+            return -g
+    rule = Rule()
+    o = simopt.Options()
+    rule.options = o                                                # a cycle through C++
+    o.direction.custom = rule
+    copies = [o.copy(), o.copy()]
+    assert copies[0].direction.custom is rule
+    ref = weakref.ref(rule)
+    gc.collect()
+    assert ref() is not None and o.direction.custom is ref()
+    del rule, o, copies
+    gc.collect()
+    assert ref() is None
 
 
 # ---- messages, warnings, Ctrl-C ----
