@@ -117,31 +117,59 @@ public:
             }
     }
 
-    /// One Gauss-Seidel sweep from zero along the flow: forward (inlet to outlet) for A, backward for A^T.
+    /// The preconditioner: one sweep from zero along the flow, plane by plane (inlet to outlet for A,
+    /// outlet to inlet for A^T); in each plane, where the swirl turns every way, a symmetric
+    /// Gauss-Seidel sweep.
     template <bool Adjoint>
-    void sweep(const double* r, double* z) const {
+    void sweep(const double* r, double* z, double* b) const {
+        const std::size_t plane = static_cast<std::size_t>(n_) * n_;
         for (int ii = 0; ii < nx_; ++ii) {
             const int i = Adjoint ? nx_ - 1 - ii : ii;
-            const double* fx = fx_.data() + at(Adjoint ? i + 1 : i, 0, 0);
-            const double* behind = nullptr;
-            if (ii > 0) behind = z + at(Adjoint ? i + 1 : i - 1, 0, 0);
-            for (int j = 0; j < n_; ++j) {
-                const std::size_t k0 = at(i, j, 0);
+            const std::size_t p0 = at(i, 0, 0);
+            // what the plane receives: r plus the flow from the plane behind it
+            const double* __restrict rp = r + p0;
+            if (ii > 0) {
+                const double* __restrict f = fx_.data() + (Adjoint ? p0 + plane : p0);
+                const double* __restrict behind = Adjoint ? z + p0 + plane : z + p0 - plane;
+                for (std::size_t c = 0; c < plane; ++c) b[c] = rp[c] + (D_ + std::max(f[c], 0.0)) * behind[c];
+            } else {
+                std::copy(rp, rp + plane, b);
+            }
+            for (int j = 0; j < n_; ++j) {  // upwards from zero
+                const std::size_t k0 = p0 + static_cast<std::size_t>(j) * n_;
                 double* __restrict o = z + k0;
-                const double* __restrict rr = r + k0;
                 const double* __restrict d = diag_.data() + k0;
                 const double* __restrict fz = fz_.data() + k0;
-                const std::size_t j0 = static_cast<std::size_t>(j) * n_;
-                for (int k = 0; k < n_; ++k) o[k] = rr[k];
-                if (behind)
-                    for (int k = 0; k < n_; ++k) o[k] += (D_ + std::max(fx[j0 + k], 0.0)) * behind[j0 + k];
+                const double* __restrict bb = b + static_cast<std::size_t>(j) * n_;
                 if (j > 0) {
                     const double* __restrict below = z + k0 - n_;
                     const double* __restrict fy = fy_.data() + k0;
-                    for (int k = 0; k < n_; ++k) o[k] += (D_ + up<Adjoint>(fy[k])) * below[k];
+                    for (int k = 0; k < n_; ++k) o[k] = bb[k] + (D_ + up<Adjoint>(fy[k])) * below[k];
+                } else {
+                    std::copy(bb, bb + n_, o);
                 }
                 o[0] /= d[0];
                 for (int k = 1; k < n_; ++k) o[k] = (o[k] + (D_ + up<Adjoint>(fz[k])) * o[k - 1]) / d[k];
+            }
+            for (int j = n_ - 1; j >= 0; --j) {  // and back down
+                const std::size_t k0 = p0 + static_cast<std::size_t>(j) * n_;
+                double* __restrict o = z + k0;
+                const double* __restrict d = diag_.data() + k0;
+                const double* __restrict fz = fz_.data() + k0;
+                double* __restrict bb = b + static_cast<std::size_t>(j) * n_;
+                if (j > 0) {
+                    const double* __restrict below = z + k0 - n_;
+                    const double* __restrict fy = fy_.data() + k0;
+                    for (int k = 0; k < n_; ++k) bb[k] += (D_ + up<Adjoint>(fy[k])) * below[k];
+                }
+                if (j + 1 < n_) {
+                    const double* __restrict above = z + k0 + n_;
+                    const double* __restrict fy = fy_.data() + k0 + n_;
+                    for (int k = 0; k < n_; ++k) bb[k] += (D_ + up<!Adjoint>(fy[k])) * above[k];
+                }
+                for (int k = 1; k < n_; ++k) bb[k] += (D_ + up<Adjoint>(fz[k])) * o[k - 1];
+                o[n_ - 1] = bb[n_ - 1] / d[n_ - 1];
+                for (int k = n_ - 2; k >= 0; --k) o[k] = (bb[k] + (D_ + up<!Adjoint>(fz[k + 1])) * o[k + 1]) / d[k];
             }
         }
     }
@@ -206,8 +234,8 @@ public:
     };
     static constexpr int kPerLeak = 4;
     struct State {
-        explicit State(std::size_t n) : u(n, 0.0), psi(n, 0.0), b(n, 0.0) {}
-        Vec u, psi, b;
+        State(std::size_t n, std::size_t plane) : u(n, 0.0), psi(n, 0.0), b(n, 0.0), work(plane, 0.0) {}
+        Vec u, psi, b, work;
         linalg::GmresWorkspace ws;
     };
 
@@ -231,17 +259,17 @@ public:
     std::string name() const { return "leaks"; }
     std::size_t designDim() const { return opt_.zTrue.size(); }
     std::size_t stateDim() const { return A_.cells(); }
-    State makeState() const { return State(A_.cells()); }
+    State makeState() const { return State(A_.cells(), static_cast<std::size_t>(A_.n()) * A_.n()); }
 
     SolveReport solveState(const Vec& z, const SolveControl& ctl, State& s) const {
         std::fill(s.b.begin(), s.b.end(), 0.0);
         for (std::size_t m = 0; m < leaks(); ++m)
             forEachCell(z, m, [&](std::size_t k, double b, double, double, double) { s.b[k] += b; });
-        return solve<false>(s.b, s.u, s.ws, ctl);
+        return solve<false>(s.b, s.u, s, ctl);
     }
     SolveReport solveAdjoint(const Vec&, const SolveControl& ctl, State& s) const {
         misfit_.derivative(s.u, s.b);
-        return solve<true>(s.b, s.psi, s.ws, ctl);
+        return solve<true>(s.b, s.psi, s, ctl);
     }
     double objective(const Vec&, const State& s) const { return misfit_.value(s.u); }
     /// grad F = b'(z)' psi
@@ -390,14 +418,14 @@ private:
     }
 
     template <bool Adjoint>
-    SolveReport solve(const Vec& b, Vec& x, linalg::GmresWorkspace& ws, const SolveControl& ctl) const {
+    SolveReport solve(const Vec& b, Vec& x, State& s, const SolveControl& ctl) const {
         linalg::GmresRestart rule;
         rule.m = opt_.restart;
         rule.maxRestarts = 1000;  // rounding level: stop instead of cycling
         const double n = static_cast<double>(A_.cells());
         return linalg::gmres([this](const double* v, double* y) { A_.apply<Adjoint>(v, y); },
-                             [this](const double* r, double* z) { A_.sweep<Adjoint>(r, z); }, b.data(), x.data(),
-                             static_cast<int>(A_.cells()), rule, ctl, ws, {25.0 * n, 13.0 * n});
+                             [this, &s](const double* r, double* z) { A_.sweep<Adjoint>(r, z, s.work.data()); }, b.data(), x.data(),
+                             static_cast<int>(A_.cells()), rule, ctl, s.ws, {25.0 * n, 35.0 * n});
     }
 
     /// max of v >= A^-1 c (or A^-T c), c >= 0: v solves A v = c + slack with every residual entry
@@ -410,7 +438,7 @@ private:
         Vec rhs = c;
         for (double& v : rhs) v += slack;
         Vec v(c.size(), 0.0), Av(c.size());
-        solve<Adjoint>(rhs, v, s.ws, {0.5 * slack, 10'000'000});
+        solve<Adjoint>(rhs, v, s, {0.5 * slack, 10'000'000});
         A_.apply<Adjoint>(v.data(), Av.data());
         for (std::size_t k = 0; k < c.size(); ++k)
             require(Av[k] >= c[k], "leaks: the comparison function of the error constants failed");

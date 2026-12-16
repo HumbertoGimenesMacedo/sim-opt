@@ -31,6 +31,7 @@ struct ProblemType {
     /// ARTEA's floors, and the fixed tolerances of GD: above the rounding level of the residuals, and
     /// low enough for H.12 at the gradient tolerance (they depend on the units of the equations).
     double floorR = 1e-9, floorPsi = 1e-9;
+    double safety = 0.2;  ///< zeta = safety c1'/c2' of the certified and calibrated gamma
 };
 void registerProblem(ProblemType type);
 /// nullptr for an unknown name (and for the built-in thesis problems)
