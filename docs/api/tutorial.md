@@ -196,7 +196,7 @@ or straight from GitHub:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(SimOpt GIT_REPOSITORY https://github.com/HumbertoGimenesMacedo/sim-opt.git GIT_TAG v3.0.0)
+FetchContent_Declare(SimOpt GIT_REPOSITORY https://github.com/HumbertoGimenesMacedo/sim-opt.git GIT_TAG v3.1.0)
 FetchContent_MakeAvailable(SimOpt)
 target_link_libraries(my_program PRIVATE SimOpt::core)
 ```
