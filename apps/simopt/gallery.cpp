@@ -137,8 +137,8 @@ void registerGallery() {
                              return own(Leaks(o));
                          },
                          true,
-                         1e-14,  // rows are flux balances of cells of volume N^-3: small numbers
-                         1e-13,
+                         1e-15,  // rows are flux balances of cells of volume N^-3: small numbers
+                         1e-14,
                          0.05});  // E13: the longer step pays for the tighter solves
     }
 }

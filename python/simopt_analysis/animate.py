@@ -356,24 +356,23 @@ class _GradientHandle(HandlerBase):
                           edgecolor="none", transform=trans) for j in range(self.n)]
 
 
-def gif_from_mp4(mp4, gif=None, width: int = 960, fps: int = 15, budget_mb: float = 6.0) -> Path:
+def gif_from_mp4(mp4, gif=None, width: int = 640, fps: int = 12, budget_mb: float = 3.0) -> Path:
     """Palette-optimised GIF of an MP4 (for README pages, which cannot embed repository videos).
     Steps width and frame rate down until the file fits budget_mb."""
     mp4 = Path(mp4)
     gif = Path(gif) if gif else mp4.with_suffix(".gif")
-    for w, f in ((width, fps), (int(width * 0.875), fps), (int(width * 0.875), 12), (int(width * 0.75), 12),
-                 (int(width * 0.75), 10), (int(width * 0.625), 10)):
+    for w, f in ((width, fps), (width, 10), (int(width * 0.875), 10), (int(width * 0.75), 10)):
         vf = f"fps={f},scale={w}:-1:flags=lanczos"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                        f"{vf},split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];"
-                        f"[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", str(gif)], check=True)
+                        f"{vf},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
+                        f"[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle", str(gif)], check=True)
         if gif.stat().st_size <= budget_mb * 2**20:
             break
     return gif
 
 
 def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.5, size=(1280, 720),
-            gif: bool = True, gif_width: int = 960, gif_fps: int = 15, azimuth=(-128.0, -100.0),
+            gif: bool = True, gif_width: int = 640, gif_fps: int = 12, azimuth=(-128.0, -100.0),
             scale: float = 1.5, stills=None):
     """Writes out.mp4 (and out.gif). The layout is designed at ``size`` pixels and rendered at
     ``scale`` times that resolution (default 1920 x 1080, every element sharper, same layout).

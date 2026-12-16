@@ -97,7 +97,7 @@ TEST_CASE("gallery: two leaks in a 3-D wind", "[gallery]") {
     const Leaks p(o);
     const Vec z0 = {-0.5, 2.6, 4.5, 5.0, -0.5, 2.6, 5.5, 5.0};
     CHECK(taylorTest(p, z0).passed);
-    checkProblem(p, o.zTrue, z0, {0.0, 2.0, 4.0, 3.5, -0.2, 2.8, 6.0, 5.5}, 1e-6, 1e-14);
+    checkProblem(p, o.zTrue, z0, {0.0, 2.0, 4.0, 3.5, -0.2, 2.8, 6.0, 5.5}, 1e-6, 1e-15);
 }
 
 TEST_CASE("leaks: the reversed wind is the transpose, the wind is divergence-free", "[gallery][theory]") {

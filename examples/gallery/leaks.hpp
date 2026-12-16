@@ -44,7 +44,9 @@ public:
         auto psiX = [&](double x, double y, double z) {
             return swirl * std::sin(pi * y) * std::sin(pi * z) * std::cos(2.0 * pi * x / L) / pi;
         };
-        auto psiY = [&](double z) { return -((1.0 - 0.5 * shear) * z + 0.5 * shear * z * z); };  // w_x = 1 + shear (z - 1/2)
+        auto psiY = [&](double z) {
+            return -((1.0 - 0.5 * shear) * z + 0.5 * shear * z * z);
+        };  // w_x = 1 + shear (z - 1/2)
         auto psiZ = [&](double x, double y) { return meander * std::sin(pi * y) * std::sin(2.0 * pi * x / L) / pi; };
         const double h = h_;
         const std::size_t c = cells();
@@ -181,8 +183,8 @@ private:
         return std::max(Adjoint ? -f : f, 0.0);
     }
     struct Line {  // the four neighbouring lines of cells and the fluxes towards them
-        const double *__restrict w, *__restrict e, *__restrict s, *__restrict n;
-        const double *__restrict fw, *__restrict fe, *__restrict fs, *__restrict fn;
+        const double* __restrict w, * __restrict e, * __restrict s, * __restrict n;
+        const double* __restrict fw, * __restrict fe, * __restrict fs, * __restrict fn;
         double dw, de, ds, dn;
     };
     Line line(int i, int j, const double* v) const {
@@ -244,12 +246,14 @@ public:
         require(!opt_.zTrue.empty() && opt_.zTrue.size() % kPerLeak == 0, "leaks: z_true holds 4 entries per leak");
         require(opt_.coarsening >= 1 && opt_.N % opt_.coarsening == 0, "leaks: coarsening must divide N");
         A_ = Wind3(opt_.length * opt_.N, opt_.N, opt_.eps, opt_.shear, opt_.swirl, opt_.meander);
-        const auto cell = [&](double p) { return std::clamp(static_cast<int>(p * opt_.N), 0, opt_.N * opt_.length - 1); };
+        const auto cell = [&](double p) {
+            return std::clamp(static_cast<int>(p * opt_.N), 0, opt_.N * opt_.length - 1);
+        };
         for (int a = 0; a < opt_.mastsX; ++a)
             for (int b = 0; b < opt_.mastsY; ++b)
                 for (double height : {0.2, 0.5, 0.8})
-                    misfit_.sensors.push_back(static_cast<int>(A_.at(
-                        cell((a + 0.8) * opt_.length / opt_.mastsX), cell((b + 0.5) / opt_.mastsY), cell(height))));
+                    misfit_.sensors.push_back(static_cast<int>(A_.at(cell((a + 0.8) * opt_.length / opt_.mastsX),
+                                                                     cell((b + 0.5) / opt_.mastsY), cell(height))));
         State st = makeState();
         solveState(opt_.zTrue, {1e-13, 10'000'000}, st);
         misfit_.setData(st.u);
@@ -424,8 +428,8 @@ private:
         rule.maxRestarts = 1000;  // rounding level: stop instead of cycling
         const double n = static_cast<double>(A_.cells());
         return linalg::gmres([this](const double* v, double* y) { A_.apply<Adjoint>(v, y); },
-                             [this, &s](const double* r, double* z) { A_.sweep<Adjoint>(r, z, s.work.data()); }, b.data(), x.data(),
-                             static_cast<int>(A_.cells()), rule, ctl, s.ws, {25.0 * n, 35.0 * n});
+                             [this, &s](const double* r, double* z) { A_.sweep<Adjoint>(r, z, s.work.data()); },
+                             b.data(), x.data(), static_cast<int>(A_.cells()), rule, ctl, s.ws, {25.0 * n, 35.0 * n});
     }
 
     /// max of v >= A^-1 c (or A^-T c), c >= 0: v solves A v = c + slack with every residual entry

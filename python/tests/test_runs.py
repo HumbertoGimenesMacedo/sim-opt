@@ -6,6 +6,7 @@ Skipped unless SIMOPT_EXE names the executable:
     SIMOPT_EXE=build/release/simopt python -m unittest discover -s python/tests"""
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import sys
@@ -94,6 +95,15 @@ class EndToEnd(unittest.TestCase):
                               hold=0.25, gif=True, gif_width=320, scale=0.5)
         self.assertEqual([p.suffix for p in out], [".mp4", ".gif"])
         for p in out:
+            self.assertGreater(p.stat().st_size, 10_000, p)
+
+    @unittest.skipUnless(importlib.util.find_spec("numba"), "numba not installed (simopt-analysis[volume])")
+    def test_volume(self):
+        cfg = {"problem": {"type": "leaks", "N": 8}, "stop": {"grad_tol": 1e-2}, "output": {"fields": True, "snapshots": 5}}
+        run = load_run(sweep.run_one(Path(EXE), cfg, {}, self.root / "volume", tag="leaks")["path"])
+        self.assertEqual(list(run.measurements.columns), ["index", "x", "y", "z", "target"])
+        self.save(figures.solution(run), "solution_leaks")
+        for p in animate.animate(run.path, self.root / "anim" / "leaks", stills=[0.0, 1.0], scale=0.5):
             self.assertGreater(p.stat().st_size, 10_000, p)
 
 

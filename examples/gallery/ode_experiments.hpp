@@ -249,7 +249,6 @@ private:
     /// D_R, D_psi and ||grad F|| at z from the exact u_e(z), psi_e(z) (pivoted tridiagonal LU).
     std::optional<ErrorConstants> linearConstants(const Vec& z) const {
         const int M = M_;
-        const Coeffs k = coeffs(z);
         State s = makeState();
         solveExact(z, s);
         const PivotedTridiagonal& TA = s.luA;

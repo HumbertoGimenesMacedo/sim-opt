@@ -1,19 +1,23 @@
-"""E13 -- the 3-D problem (two leaks in a wind field): where an inexact gradient pays off.
+"""E13 -- the 3-D problem (two leaks in a wind field): inexact gradients against a sparse direct solver.
 
-E11 found that on the small problems of the gallery a direct solver beats the inexact method. Here
-the state has 2 N^3 unknowns in three dimensions, and a factorization fills in. For each N:
+E11 found that on the small 1-D and 2-D problems a direct solver beats the inexact method. Here the
+state has 2 N^3 unknowns in three dimensions, where a factorization fills in. For each N:
 
 * inexact: IBFGS with ARTEA and certified gamma (the recommended options), to |g| < 1e-6;
-* fixed tolerance: the exact gradient of the thesis, from the same GMRES at the tolerance of ARTEA's
-  floors. Cost per iterate, on the same steps;
+* fixed tolerance: the exact gradient of the thesis, from the same GMRES at the fixed
+  tolerances 1e-14 and 1e-13. Cost per iterate, on the same steps;
 * direct: one sparse LU of A (it does not depend on z) by MKL PARDISO with nested dissection,
   then one solve with A and one with A' per iterate. An exact gradient admits the longer step of
   zeta = 0, which changes the path (E11), so the direct method is charged the smaller of the two
-  iteration counts: that of the inexact run and its own (measured up to N = 24). The matrix is assembled here, in SciPy, from
+  iteration counts: that of the inexact run and its own (measured up to N = 48). The matrix is assembled here, in SciPy, from
   the description of the problem, which also checks the matrix-free operator of the C++ code.
 
     python experiments/e13_leaks_3d.py            # N = 16, 24, 32, 48
     python experiments/e13_leaks_3d.py 16 24      # other sizes
+    python experiments/e13_leaks_3d.py --zeta     # the choice of zeta (N = 16, 24, 32)
+
+The times of the fixed-tolerance and of the direct method are a cost per iterate times a number of
+iterations (plus the factorization); the memory of GMRES is counted, that of PARDISO is its report.
 
 Needs the Python module (pip install .) and pypardiso. One thread for every method. Output:
 $SIMOPT_RUNS/experiments/e13/results.csv and docs/figures/e13_leaks_3d.{png,pdf}."""
@@ -105,11 +109,11 @@ def run(N: int, seconds: float = 3600.0) -> dict:
     zeta = 0.2 * o.direction.h8.c1p
     fixed = o.copy()
     fixed.oracle.kind = simopt.OracleKind.FixedTolerance
-    fixed.oracle.tau_R, fixed.oracle.tau_psi = o.oracle.artea.floor_R, o.oracle.artea.floor_psi
+    fixed.oracle.tau_R, fixed.oracle.tau_psi = 1e-14, 1e-13
     fixed.step.zeta, fixed.step.lipschitz = zeta, r.lipschitz_initial
     f = simopt.minimize(p, z0, fixed)
     own = None
-    if N <= 24:  # exact gradients with their own step
+    if N <= 48:  # exact gradients with their own step
         fixed.step.zeta, fixed.stop.max_iters = float("nan"), 100000
         own = simopt.minimize(p, z0, fixed)
     return {"exact_iterations": own.iterations if own and own.converged else np.nan, "N": N, "unknowns": p.state_dim, "stop": r.stop, "iterations": r.iterations, "inexact_s": r.seconds,
@@ -134,9 +138,27 @@ def figure(df):
         print(p)
 
 
+def zeta_study():
+    """Time and iterations against safety (zeta = safety c1'/c2')."""
+    rows, z_true = [], np.array(simopt.problem_defaults("leaks")["z_true"])
+    for N in (16, 24, 32):
+        p, z0 = simopt.problem("leaks", N=N), simopt.default_z0("leaks")
+        for safety in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4):
+            o = simopt.recommended_options("leaks")
+            o.oracle.gamma.certified.safety = safety
+            r = simopt.minimize(p, z0, o)
+            rows.append({"N": N, "safety": safety, "stop": r.stop, "iterations": r.iterations, "seconds": r.seconds,
+                         "uncertified": r.uncertified, "error": np.abs(r.z - z_true).max()})
+            print(rows[-1], flush=True)
+    pd.DataFrame(rows).to_csv(out_dir("e13") / "zeta.csv", index=False)
+
+
 def main():
+    if "--zeta" in sys.argv:
+        return zeta_study()
     sizes = [int(v) for v in sys.argv[1:]] or [16, 24, 32, 48]
     check_operator()
+    direct(8)  # loads MKL outside the timings
     csv, rows = out_dir("e13") / "results.csv", []
     for N in sizes:
         row = run(N) | direct(N)
