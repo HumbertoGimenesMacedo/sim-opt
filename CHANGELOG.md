@@ -5,6 +5,8 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.0] — 2026-12-16
+
 ### Added
 
 - **A 3-D problem in the gallery, `leaks`**: the rates and positions of two gas leaks in a swirling wind,
@@ -170,6 +172,7 @@ A complete rewrite, consistent with the thesis and the article. The methods are 
 
 The code used to produce the results of the thesis, kept for reference in [`legacy/`](legacy).
 
-[Unreleased]: https://github.com/HumbertoGimenesMacedo/sim-opt/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/HumbertoGimenesMacedo/sim-opt/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v3.1.0
 [3.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v3.0.0
 [2.0.0]: https://github.com/HumbertoGimenesMacedo/sim-opt/releases/tag/v2.0.0

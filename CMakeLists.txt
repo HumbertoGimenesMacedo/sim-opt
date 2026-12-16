@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SimOpt VERSION 3.0.0 LANGUAGES CXX
+project(SimOpt VERSION 3.1.0 LANGUAGES CXX
         DESCRIPTION "Inexact first-order methods for PDE/ODE-constrained optimization (ARTEA + IGDM-D)")
 
 # SimOpt is used as the main project, or by another one through add_subdirectory / FetchContent
