@@ -28,7 +28,7 @@ and the project uses [semantic versioning](https://semver.org/).
 - Results print with significant digits (`grad_norm=9.996e-07`, not `0.000001`), warnings of a run are
   also Python warnings, and errors in a problem's methods say which one and what it must return.
 - A shorter README with Python first; the results moved to [`docs/RESULTS.md`](docs/RESULTS.md), and the
-  animations weigh a third of what they did.
+  animations weigh 11 MB in total, with the new one (before: 27 MB).
 - `experiments/gallery.py` is now `experiments/make_figures.py`; `docs/DIAGNOSTICO.md` moved to
   `docs/history/`.
 

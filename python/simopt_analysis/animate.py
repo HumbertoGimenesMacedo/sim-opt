@@ -362,7 +362,9 @@ def gif_from_mp4(mp4, gif=None, width: int = 640, fps: int = 12, budget_mb: floa
     mp4 = Path(mp4)
     gif = Path(gif) if gif else mp4.with_suffix(".gif")
     for w, f in ((width, fps), (width, 10), (int(width * 0.875), 10), (int(width * 0.75), 10)):
-        vf = f"fps={f},scale={w}:-1:flags=lanczos"
+        # video compression leaves the paper a shade off white, which shows on a white page
+        white = ":".join(f"{c}='if(gt(val,247),255,val)'" for c in "rgb")
+        vf = f"fps={f},scale={w}:-1:flags=lanczos,format=rgb24,lutrgb={white}"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
                         f"{vf},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
                         f"[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle", str(gif)], check=True)
