@@ -8,7 +8,7 @@ PROJECT_BRIEF          = "Inexact first-order methods for PDE/ODE-constrained op
 OUTPUT_DIRECTORY       = build/docs
 CREATE_SUBDIRS         = NO
 
-INPUT                  = docs/api/mainpage.md docs/api/tutorial.md docs/api/gallery.md include
+INPUT                  = docs/api/mainpage.md docs/api/tutorial.md docs/api/gallery.md docs/api/python.md include
 EXAMPLE_PATH           = examples tests
 FILE_PATTERNS          = *.hpp *.md
 RECURSIVE              = YES

@@ -193,7 +193,7 @@ of Alg. 7 is kept.
 
 `experiments/validate.py` runs both presets for every method, problem and M ∈ {32, 64} with
 `ε = 10⁻⁶` (same code, same machine, median of the repeats; figures in `docs/figures/`,
-drawn by `experiments/gallery.py`). `‖∇F‖` is the exact gradient
+drawn by `experiments/make_figures.py`). `‖∇F‖` is the exact gradient
 norm at the final point.
 
 ![speedup](figures/speedup.png)
@@ -566,3 +566,28 @@ Median iterations, and median Morozov α (I / D):
   the right panels of `docs/figures/noisy_data.png`), it picks α = 0.0078 for both operators. The
   smallest error is at α = 0.0039 for L = I (error 0.216 against 0.223 at Morozov's α) and at
   α = 0.0020 for L = D (0.207 against 0.252).
+
+### E13 — the 3-D problem
+
+`experiments/e13_leaks_3d.py`, the gallery problem `leaks` (two leaks in a 3-D wind, 2N³ unknowns,
+matrix-free). The comparison with a sparse direct solver is in
+[RESULTS.md](RESULTS.md#a-3-d-problem). Its preset differs from the generic one in three values:
+
+- **Floors** `floor_R = 1e-15`, `floor_psi = 1e-14` (generic: 1e-9). The rows are flux balances of cells of
+  volume N⁻³, so residuals are small numbers: the state residual can reach 1.4·10⁻¹⁶. At N = 48 a
+  gradient of 10⁻⁷ needs a state residual of 5·10⁻¹⁵ to be certified.
+- **ζ** `zeta_safety = 0.05` (generic: 0.2), seconds to `‖∇̄F̃‖ ≤ 10⁻⁶` with iterations in parentheses:
+
+| safety | N = 16 | N = 24 | N = 32 |
+|---|---:|---:|---:|
+| 0.01 | 2.2 (560) | 15.2 (1049) | 44.9 (906) |
+| 0.02 | 1.9 (582) | 15.1 (1140) | 42.9 (921) |
+| 0.05 | 2.6 (890) | 15.0 (1104) | 45.9 (1008) |
+| 0.1 | 3.3 (1078) | 15.9 (1391) | 50.0 (1282) |
+| 0.2 | 3.2 (1337) | 24.4 (2183) | 34.6 (842) |
+| 0.4 | 7.1 (3650) | 48.3 (5998) | 122.7 (4277) |
+
+  From 0.01 to 0.1 the times stay within a factor of 1.8 and no value wins at every N: a tighter
+  solve costs a few more GMRES iterations, a smaller ζ allows a longer step, and the BFGS path
+  changes with both (at N = 32, 0.2 happens to be the fastest). 0.05 is the middle of that range;
+  0.4 is clearly too large.

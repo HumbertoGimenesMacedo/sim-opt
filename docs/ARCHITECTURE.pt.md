@@ -630,7 +630,7 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
   600 dpi; sem LaTeX instalado cai para mathtext), `figures.py` (convergência, grade tese ×
   recommended, custo por parte, tolerâncias do ARTEA, soluções, razão da H.12, estudos de
   parâmetros), `animate.py` (vídeo MP4 1080p e GIF da otimização: linha do tempo por comprimento
-  de arco e log k com suavização, zoom suave no Laplace) e `experiments/gallery.py`, que
+  de arco e log k com suavização, zoom suave no Laplace) e `experiments/make_figures.py`, que
   regenera todas as figuras de `docs/figures` e os vídeos de `docs/media`.
 * Divergências do plano, como está no código:
   * Padrão C++23 (desde a versão 3; a 2.0.0 usava C++17); núcleo numérico sem dependências; `nlohmann_json` só na camada de
@@ -648,7 +648,7 @@ Critérios, nesta ordem: (1) não alterar método nem teoria; (2) desempenho; (3
     `legacy/` (código original, só para referência).
   * Pacote Python: `io.py`, `style.py`, `figures.py`, `animate.py`, `sweep.py` e `__main__.py`
     (`simopt-analysis summary|plot|animate`); figuras do README regeneradas por
-    `experiments/gallery.py`. Testes em `python/tests` (unidades sem executável; ponta a ponta com
+    `experiments/make_figures.py`. Testes em `python/tests` (unidades sem executável; ponta a ponta com
     `SIMOPT_EXE`).
   * Integração contínua: `.github/workflows/ci.yml` (Linux GCC e Clang em Release, GCC Debug com
     sanitizers, Windows MinGW-w64; testes C++ e Python).
