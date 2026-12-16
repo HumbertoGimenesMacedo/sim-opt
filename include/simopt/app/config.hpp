@@ -28,6 +28,10 @@ struct ProblemType {
     Vec z0;
     std::function<std::shared_ptr<problems::Problem>(const json& section)> make;
     bool certified = false;  ///< the problem provides error constants
+    /// ARTEA's floors, and the fixed tolerances of GD: above the rounding level of the residuals, and
+    /// low enough for H.12 at the gradient tolerance (they depend on the units of the equations).
+    double floorR = 1e-9, floorPsi = 1e-9;
+    double safety = 0.2;  ///< zeta = safety c1'/c2' of the certified and calibrated gamma
 };
 void registerProblem(ProblemType type);
 /// nullptr for an unknown name (and for the built-in thesis problems)
@@ -60,6 +64,7 @@ struct Experiment {
     /// regularization.alpha = "discrepancy" without a resolved alpha_value: the runner chooses
     /// alpha (discrepancyPrinciple) and builds the run with chooseAlpha()
     bool alphaByDiscrepancy = false;
+    std::function<void()> interrupt;                   ///< StoppingRule::interrupt of every run
 };
 
 std::shared_ptr<problems::Problem> buildProblem(const json& problemCfg);
@@ -71,6 +76,6 @@ DiscrepancyOptions discrepancyFromJson(const json& resolved, const Vec& z0, doub
 void finishBuild(Experiment& e, double alpha);
 /// The oracle / direction / step / stop sections of a resolved configuration as Options.
 Options optionsFromJson(const json& resolved);
-Experiment build(const json& resolved);
+Experiment build(const json& resolved, std::function<void()> interrupt = {});
 
 }  // namespace simopt::app

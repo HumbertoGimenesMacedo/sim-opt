@@ -1,0 +1,7 @@
+{
+  "preset": "recommended",
+  "method": "ibfgs",
+  "problem": { "type": "leaks" },
+  "stop": { "grad_tol": 1e-7 },
+  "output": { "dir": "runs/gallery/leaks" }
+}

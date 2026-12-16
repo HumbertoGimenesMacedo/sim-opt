@@ -9,6 +9,7 @@
 /// The Python package simopt_analysis reads only these files.
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -77,8 +78,9 @@ struct RunOutput {
     json record;  ///< contents of run.json
 };
 
-/// Builds, runs and (if output.dir is set) writes the run directory.
-RunOutput runExperiment(const json& resolved, bool verbose = true);
+/// Builds, runs and (if output.dir is set) writes the run directory. `interrupt` abandons the run by
+/// throwing (StoppingRule::interrupt).
+RunOutput runExperiment(const json& resolved, bool verbose = true, std::function<void()> interrupt = {});
 
 /// Central finite differences vs adjoint gradient at z0 (tight tolerances).
 json checkGradient(const json& resolved, double tol = 1e-12);

@@ -1,8 +1,8 @@
 """The figures of README.md and docs/: run what is missing, then draw everything into docs/figures.
 
     python experiments/validate.py     # thesis vs recommended, 24 runs (needed first)
-    python experiments/gallery.py      # H.12 check runs + every figure
-    python experiments/gallery.py --videos   # also the animations (docs/media, needs ffmpeg)
+    python experiments/make_figures.py      # H.12 check runs + every figure
+    python experiments/make_figures.py --videos   # also the animations (docs/media, needs ffmpeg)
 
 Inputs: $SIMOPT_RUNS/validation (validate.py), $SIMOPT_RUNS/gallery (made here) and, for the
 parameter-study figure, $SIMOPT_RUNS/experiments/e09d_certified_grid/results_laplace_ode.csv (e09d, optional)."""

@@ -32,6 +32,7 @@ from .io import load_run
 BLUE, VERMILION, GREEN, SKY = "#0072B2", "#D55E00", "#009E73", "#56B4E9"
 PURPLE, ORANGE = "#CC79A7", "#E69F00"
 CURVES = (BLUE, GREEN, PURPLE, ORANGE, SKY)  # one per experiment, in this order
+SMOKE = ("#c9dcec", "#8fb8da", "#5f93c4", "#e9b949", "#ffd54a")  # thin gas blue, the dense core golden
 INK, MUTED, GRID, PAPER = "#1d1d1f", "#6e6e73", "#e5e5ea", "#ffffff"
 
 
@@ -206,6 +207,8 @@ def _title(fig, run, certified: bool):
         sub += r" and calibrated $\gamma$"
     if run.size_label:
         sub += rf" $\cdot$ ${run.size_label}$"
+    if "unknowns" in run.description:
+        sub += rf" $\cdot$ ${int(run.description['unknowns']):,}$ unknowns".replace(",", r"\,")
     fig.text(0.04, 0.885, sub, fontsize=15, color=MUTED, va="top")
 
 
@@ -226,6 +229,120 @@ class _Hud:
         self.t[3].set_text(rf"$\mathrm{{wall\ time}}\ {t:.3f}\ \mathrm{{s}}$")
 
 
+def _wind_lines(wind, box, starts, steps: int = 260):
+    """Streamlines of the steady wind of the `leaks` problem (examples/gallery/leaks.hpp)."""
+    shear, swirl, meander = wind
+    L, pi = box[0], np.pi
+
+    def w(p):
+        x, y, z = p
+        c, sn = np.cos(2 * pi * x / L), np.sin(2 * pi * x / L)
+        return np.array([1 + shear * (z - 0.5) + meander * np.cos(pi * y) * sn,
+                         swirl * np.sin(pi * y) * np.cos(pi * z) * c - 2 * meander / L * np.sin(pi * y) * c,
+                         -swirl * np.cos(pi * y) * np.sin(pi * z) * c])
+
+    lines, dt = [], 1.25 * L / steps
+    for p in starts:
+        p, pts = np.array(p, float), []
+        while p[0] < L and len(pts) < 2 * steps:
+            pts.append(p.copy())
+            p = p + dt * w(p + 0.5 * dt * w(p))
+        lines.append(np.array(pts))
+    return lines
+
+
+def _volume(fig, rect, run, s: Snapshots, scale: float):
+    """The main panel of a 3-D run: the gas as smoke, the sensors on their masts (a halo as large as
+    the misfit), the two leaks with the path they followed, and where the leaks really are."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    from .volume import Camera, Markers, render
+
+    d = run.description
+    shape = [int(v) for v in d["field_shape"]]
+    box = np.array([shape[0] / shape[2], shape[1] / shape[2], 1.0])
+    unit = np.asarray(d["unit"], float)
+    m = run.measurements
+    sensors = m[["x", "y", "z"]].to_numpy()
+    cells = np.minimum((sensors * shape[2]).astype(int), np.array(shape) - 1)
+    target = m["target"].to_numpy()
+    ax = fig.add_axes(rect, zorder=-1)  # below the tick labels of the panels on the right
+    ax.set_axis_off()
+    W, H = (int(round(v * scale)) for v in (rect[2] * fig.bbox.width, rect[3] * fig.bbox.height))
+    ax.set_xlim(0, W)
+    ax.set_ylim(H, 0)
+    rgb = lambda c: np.array(mpl.colors.to_rgb(c))
+    blue, verm, ink = rgb(BLUE), rgb(VERMILION), rgb(INK)
+    smoke = mpl.colors.LinearSegmentedColormap.from_list("smoke", SMOKE)
+    lut = smoke(np.linspace(0.0, 1.0, 128))[:, :3]
+    vmax = 0.7 * s.u[-1].max()  # only the core of a leak reaches the top of the colour scale
+    truth = run.z_true.reshape(-1, 4)[:, 1:] * unit
+    centre = np.array([0.5 * box[0], 0.5, 0.40])
+    lines = _wind_lines(d["wind"], box, [(0.0, a, b) for a in (0.15, 0.5, 0.85) for b in (0.2, 0.5, 0.8)])
+    corners = [(i * box[0], j * box[1], k * box[2]) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+    edges = [(a, b) for i, a in enumerate(corners) for b in corners[i + 1:] if sum(x != y for x, y in zip(a, b)) == 1]
+    image = ax.imshow(np.ones((H, W, 3)), extent=(0, W, H, 0), interpolation="none", zorder=0)
+    names = [ax.text(0, 0, rf"\textbf{{{j + 1}}}" if mpl.rcParams["text.usetex"] else str(j + 1), fontsize=11,
+                     color="white", ha="center", va="center", zorder=3) for j in range(len(truth))]
+    wind_label = ax.text(0, 0, "wind", fontsize=13, color=MUTED, ha="center", va="top", zorder=3)
+    wind_arrow = ax.annotate("", (0, 0), (0, 0), arrowprops=dict(arrowstyle="-|>", color=MUTED, linewidth=1.6), zorder=3)
+
+    class Smoke(Patch):
+        pass
+
+    dot = dict(linestyle="none", markeredgecolor="white", markeredgewidth=1.0)
+    key = [Smoke(facecolor=lut[70]), Line2D([], [], marker="o", color=VERMILION, markersize=7, **dot),
+           Line2D([], [], marker="o", color=BLUE, markersize=10, **dot),
+           Line2D([], [], marker="D", linestyle="none", markerfacecolor="none", markeredgecolor=INK, markersize=8,
+                  markeredgewidth=1.6)]
+    leg = fig.legend(key, [r"gas $u(\cdot\,; \mathbf{z}_k)$", r"sensors (halo: misfit)", r"leaks at $\mathbf{z}_k$",
+                           "true leaks"], loc="upper left", bbox_to_anchor=(0.035, 0.845), ncol=4, fontsize=12.5,
+                     handler_map={Smoke: _GradientHandle(smoke)}, handletextpad=0.5,
+                     columnspacing=1.6, borderaxespad=0.0)
+    leg.set_frame_on(False)
+
+    def draw(i):
+        U = _lerp(s.u, i).reshape(shape)
+        z = _lerp(s.z, i).reshape(-1, 4)
+        now = z[:, 1:] * unit
+        j = int(np.floor(i))
+        path = np.concatenate([s.z[:j + 1].reshape(j + 1, -1, 4)[:, :, 1:] * unit, now[None]])
+        f = i / max(len(s.k) - 1, 1)
+        cam = Camera(centre, azimuth=-124.0 + 30.0 * f, elevation=22.0, distance=4.45, shift=(0.0, 0.01))
+        mk, top = Markers(), Markers()
+        for a, b in edges:
+            mk.rod(a, b, rgb("#b8bcc4"), 0.55 * scale, 0.75)
+        for ln in lines:
+            mk.path(ln[::4], rgb("#8fa3b8"), 0.5 * scale, 0.35)
+        misfit = np.abs(U[tuple(cells.T)] - target) / target.max()
+        for p, e in zip(sensors, misfit):
+            if p[2] > 0.7:
+                mk.rod((p[0], p[1], 0.0), p, rgb("#8a8f98"), 0.45 * scale, 0.6)
+            if e > 2e-3:
+                mk.sphere(p, verm, scale * (2.6 + 26.0 * np.sqrt(min(e, 1.0))), 0.20)
+            mk.sphere(p, verm, 2.6 * scale)
+        for q in range(len(truth)):
+            top.path(path[:, q], blue, 1.2 * scale, 0.8)
+            mk.rod(now[q], (now[q, 0], now[q, 1], 0.0), blue, 0.6 * scale, 0.7)
+            mk.sphere((now[q, 0], now[q, 1], 0.0), blue, 2.2 * scale, 0.7)
+            # the true leak: a diamond outline, always facing the viewer
+            _, right, up, _ = cam.frame()
+            tips = [truth[q] + 0.05 * v for v in (right, up, -right, -up, right)]
+            top.path(tips, ink, 0.95 * scale)
+        for q in range(len(truth)):
+            top.sphere(now[q], rgb(PAPER), 9.2 * scale)
+            top.sphere(now[q], blue, 8.0 * scale)
+        image.set_data(render(U, box, cam, W, H, lut, vmax, mk, top))
+        at, _ = cam.project(now, W, H)
+        for t, (px, py, _) in zip(names, at):
+            t.set_position((px, py))
+        ends, _ = cam.project([(-0.02, -0.10, 0.0), (0.42, -0.10, 0.0)], W, H)
+        wind_arrow.xy, wind_arrow.xyann = ends[1, :2], ends[0, :2]
+        wind_label.set_position((ends[:, 0].mean(), ends[:, 1].mean() + 4 * scale))
+
+    return draw
+
+
 class _GradientHandle(HandlerBase):
     """Legend key of a colour-mapped surface: a small strip of its colormap."""
 
@@ -239,28 +356,30 @@ class _GradientHandle(HandlerBase):
                           edgecolor="none", transform=trans) for j in range(self.n)]
 
 
-def gif_from_mp4(mp4, gif=None, width: int = 960, fps: int = 15, budget_mb: float = 6.0) -> Path:
+def gif_from_mp4(mp4, gif=None, width: int = 640, fps: int = 12, budget_mb: float = 3.0) -> Path:
     """Palette-optimised GIF of an MP4 (for README pages, which cannot embed repository videos).
     Steps width and frame rate down until the file fits budget_mb."""
     mp4 = Path(mp4)
     gif = Path(gif) if gif else mp4.with_suffix(".gif")
-    for w, f in ((width, fps), (int(width * 0.875), fps), (int(width * 0.875), 12), (int(width * 0.75), 12),
-                 (int(width * 0.75), 10), (int(width * 0.625), 10)):
-        vf = f"fps={f},scale={w}:-1:flags=lanczos"
+    for w, f in ((width, fps), (width, 10), (int(width * 0.875), 10), (int(width * 0.75), 10)):
+        # video compression leaves the paper a shade off white, which shows on a white page
+        white = ":".join(f"{c}='if(gt(val,247),255,val)'" for c in "rgb")
+        vf = f"fps={f},scale={w}:-1:flags=lanczos,format=rgb24,lutrgb={white}"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                        f"{vf},split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];"
-                        f"[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", str(gif)], check=True)
+                        f"{vf},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
+                        f"[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle", str(gif)], check=True)
         if gif.stat().st_size <= budget_mb * 2**20:
             break
     return gif
 
 
 def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.5, size=(1280, 720),
-            gif: bool = True, gif_width: int = 960, gif_fps: int = 15, azimuth=(-128.0, -100.0),
-            scale: float = 1.5):
+            gif: bool = True, gif_width: int = 640, gif_fps: int = 12, azimuth=(-128.0, -100.0),
+            scale: float = 1.5, stills=None):
     """Writes out.mp4 (and out.gif). The layout is designed at ``size`` pixels and rendered at
     ``scale`` times that resolution (default 1920 x 1080, every element sharper, same layout).
-    Returns the written paths."""
+    With ``stills`` (fractions of the way through the run), writes these frames as PNG files instead
+    (out_0.png, ...): a quick look before rendering the video. Returns the written paths."""
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg not found on PATH")
     run = load_run(run_dir)
@@ -284,7 +403,9 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
     _title(fig, run, run.record.get("tolerance_controller", "").startswith("certified"))
     hud = _Hud(fig)
 
-    if s.cols == 1:  # ---------------------------------------------------------- 1-D curve
+    if run.description.get("field_layout") == "volume":  # -------------------------- 3-D volume
+        draw = _volume(fig, [0.0, 0.085, 0.68, 0.765], run, s, scale)
+    elif s.cols == 1:  # -------------------------------------------------------- 1-D curve
         ax = fig.add_axes([0.07, 0.17, 0.56, 0.63])
         x = s.x
         lo = min(s.u.min(), m["target"].min()) if m is not None else s.u.min()
@@ -427,6 +548,22 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
+
+    def frame(i):
+        draw(i)
+        if z_panel is not None:
+            z_panel(i)
+        k, g, F = history(i)
+        hud.set(k, g, F, _loglerp(np.maximum(s.elapsed, 1e-6), i))
+
+    if stills is not None:
+        paths = []
+        for j, at in enumerate(stills):
+            frame(idx[min(int(at * frames), frames - 1)])
+            paths.append(out.with_name(f"{out.name}_{j}.png"))
+            fig.savefig(paths[-1], dpi=dpi * scale)
+        plt.close(fig)
+        return paths
     mp4 = out.with_suffix(".mp4")
     writer = FFMpegWriter(fps=fps, codec="libx264", bitrate=-1,
                           extra_args=["-pix_fmt", "yuv420p", "-crf", "18", "-preset", "slow", "-movflags", "+faststart"])
@@ -436,11 +573,7 @@ def animate(run_dir, out, seconds: float = 12.0, fps: int = 30, hold: float = 2.
             if fi > 0 and i == prev and fi > frames:  # hold: repeat the last frame
                 writer.grab_frame()
                 continue
-            draw(i)
-            if z_panel is not None:
-                z_panel(i)
-            k, g, F = history(i)
-            hud.set(k, g, F, _loglerp(np.maximum(s.elapsed, 1e-6), i))
+            frame(i)
             writer.grab_frame()
             prev = i
     plt.close(fig)

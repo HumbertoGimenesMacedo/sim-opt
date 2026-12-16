@@ -34,13 +34,13 @@ json registeredDefaults(const ProblemType& t, const std::string& preset, const s
     c["problem"] = t.defaults;
     c["z0"] = t.z0;
     if (method == "gd") {
-        c["oracle"] = {{"type", "fixed_tolerance"}, {"tau_R", 1e-9}, {"tau_psi", 1e-9}};
+        c["oracle"] = {{"type", "fixed_tolerance"}, {"tau_R", t.floorR}, {"tau_psi", t.floorPsi}};
     } else {
         json gamma = t.certified
-            ? json{{"type", "certified"}, {"zeta_safety", 0.2}, {"cost_split", "work"}, {"max_inflation", 0.3}}
-            : json{{"type", "calibrated"}, {"zeta_safety", 0.2}};
+            ? json{{"type", "certified"}, {"zeta_safety", t.safety}, {"cost_split", "work"}, {"max_inflation", 0.3}}
+            : json{{"type", "calibrated"}, {"zeta_safety", t.safety}};
         c["oracle"] = {{"type", "artea"},        {"gamma", gamma},        {"rho_R", 0.5},
-                       {"rho_psi", 0.1},         {"floor_R", 1e-9},       {"floor_psi", 1e-9},
+                       {"rho_psi", 0.1},         {"floor_R", t.floorR},   {"floor_psi", t.floorPsi},
                        {"ceil_R", "initial"},    {"ceil_psi", "initial"}, {"max_state_tries", 20},
                        {"max_adjoint_tries", 20}};
     }

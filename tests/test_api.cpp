@@ -188,6 +188,46 @@ TEST_CASE("API: a solver that reports no work is charged its iterations", "[api]
     CHECK(cg->weightR() > 0.0);
 }
 
+/// Reports only what the contract requires: the final residual.
+struct OnlyResidual {
+    using State = toy::Helmholtz1D::State;
+    toy::Helmholtz1D p;
+    mutable bool sane = true;
+    std::size_t designDim() const { return p.designDim(); }
+    State makeState() const { return p.makeState(); }
+    SolveReport solveState(const Vec& z, const SolveControl& c, State& s) const {
+        sane = sane && c.tol > 0.0;  // false for NaN
+        return bare(p.solveState(z, c, s));
+    }
+    SolveReport solveAdjoint(const Vec& z, const SolveControl& c, State& s) const {
+        sane = sane && c.tol > 0.0;
+        return bare(p.solveAdjoint(z, c, s));
+    }
+    double objective(const Vec& z, const State& s) const { return p.objective(z, s); }
+    void gradient(const Vec& z, const State& s, Vec& g) const { p.gradient(z, s, g); }
+    static SolveReport bare(const SolveReport& r) {
+        SolveReport b;
+        b.residual = r.residual;
+        b.status = r.status;
+        return b;
+    }
+};
+
+TEST_CASE("API: calibration asks a solver that reports only its residual for finite tolerances", "[api][oracle]") {
+    const OnlyResidual p{toy::Helmholtz1D()};
+    const Result r = minimize(p, Vec(3, 0.0));
+    CHECK(r.converged());
+    CHECK(p.sane);
+    CHECK(r.z()[1] == Approx(-2.0).margin(1e-4));
+}
+
+TEST_CASE("API: interrupt abandons a run by throwing", "[api]") {
+    Options opt;
+    opt.stop.gradTol = 1e-300;  // never converges
+    opt.stop.interrupt = [] { throw std::runtime_error("interrupted"); };
+    CHECK_THROWS_AS(minimize(toy::Helmholtz1D(), Vec(3, 0.0), opt), std::runtime_error);
+}
+
 TEST_CASE("API: a Minimizer runs once", "[api]") {
     const toy::Helmholtz1D p;
     Options o;

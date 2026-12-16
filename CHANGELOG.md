@@ -5,6 +5,40 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **A 3-D problem in the gallery, `leaks`**: the rates and positions of two gas leaks in a swirling wind,
+  2N³ unknowns, matrix-free GMRES, no factorization. Its certified γ rests on a comparison principle:
+  two iterative solves give a rigorous bound of ‖A⁻¹‖₂ for an M-matrix. Study E13
+  (`experiments/e13_leaks_3d.py`) compares it with a sparse direct solver.
+- **3-D states in `simopt-analysis`**: a volume renderer (`simopt_analysis.volume`, optional dependency
+  numba) for animations, projections for the state figure, and `animate(..., stills=...)`.
+- **Python module**: `recommended_options(name, method)`; your own direction
+  (`opt.direction.custom`), tolerance rule (`opt.oracle.gamma.custom`) and Lipschitz estimate
+  (`opt.step.lipschitz_at`); `minimize(..., history=True)`; `Options("igd", grad_tol=...)`; options that
+  print, copy and pickle, results that pickle; type stubs; a [guide](https://humbertogimenesmacedo.github.io/sim-opt/python.html) and
+  `examples/python/quickstart.py`.
+- `StoppingRule::interrupt`: a function called every 0.1 s that can abandon a run by throwing.
+
+### Changed
+
+- `simopt.minimize` and `simopt.discrepancy_principle` without options run a **built-in** problem with its
+  recommended options (before: the generic ones; on Laplace, 467 iterations instead of 14,537). Problems
+  of your own are not affected. Pass `simopt.Options()` for the previous behaviour.
+- Results print with significant digits (`grad_norm=9.996e-07`, not `0.000001`), warnings of a run are
+  also Python warnings, and errors in a problem's methods say which one and what it must return.
+- A shorter README with Python first; the results moved to [`docs/RESULTS.md`](docs/RESULTS.md), and the
+  animations weigh 11 MB in total, with the new one (before: 27 MB).
+- `experiments/gallery.py` is now `experiments/make_figures.py`; `docs/DIAGNOSTICO.md` moved to
+  `docs/history/`.
+
+### Fixed
+
+- Ctrl-C now stops `simopt.run` and `simopt.discrepancy_principle`, and `minimize` at the next iteration
+  (before, only every 1024 iterations of `minimize`).
+- Calibrated γ asked solvers that do not report their initial residual (every plain Python problem) for a
+  tolerance of NaN during its probes. Runs of problems that report it are unchanged.
+
 ## [3.0.0] — 2026-12-07
 
 ### Changed

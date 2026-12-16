@@ -62,7 +62,7 @@ jobs:
           MPLBACKEND: Agg
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e python
+          python -m pip install -e "python[volume]"
           python -m unittest discover -s python/tests -v
 
   python:
@@ -85,8 +85,10 @@ jobs:
           python -m pip install -v ".[test]"
       - name: Tests
         run: python -m pytest tests/python -v
-      - name: Example (a problem written in Python)
-        run: python examples/python/heat_source_rod.py
+      - name: Examples (problems written in Python)
+        run: |
+          python examples/python/quickstart.py
+          python examples/python/heat_source_rod.py
 
   format:
     name: Formatting (clang-format)

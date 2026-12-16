@@ -107,6 +107,40 @@ void registerGallery() {
                          },
                          true});
     }
+    {
+        const Leaks::Options d;
+        registerProblem({"leaks",
+                         {{"N", d.N},
+                          {"eps", d.eps},
+                          {"shear", d.shear},
+                          {"swirl", d.swirl},
+                          {"meander", d.meander},
+                          {"width", d.width},
+                          {"masts", {d.mastsX, d.mastsY}},
+                          {"z_true", d.zTrue},
+                          {"restart", d.restart},
+                          {"coarsening", d.coarsening}},
+                         {-0.5, 2.6, 4.5, 5.0, -0.5, 2.6, 5.5, 5.0},  // both near the middle of the box
+                         [](const json& s) {
+                             Leaks::Options o;
+                             o.N = s.at("N").get<int>();
+                             o.eps = s.at("eps").get<double>();
+                             o.shear = s.at("shear").get<double>();
+                             o.swirl = s.at("swirl").get<double>();
+                             o.meander = s.at("meander").get<double>();
+                             o.width = s.at("width").get<double>();
+                             o.mastsX = s.at("masts").at(0).get<int>();
+                             o.mastsY = s.at("masts").at(1).get<int>();
+                             o.zTrue = s.at("z_true").get<Vec>();
+                             o.restart = s.at("restart").get<int>();
+                             o.coarsening = s.at("coarsening").get<int>();
+                             return own(Leaks(o));
+                         },
+                         true,
+                         1e-15,  // rows are flux balances of cells of volume N^-3: small numbers
+                         1e-14,
+                         0.05});  // E13: the longer step pays for the tighter solves
+    }
 }
 
 }  // namespace simopt::app

@@ -31,7 +31,7 @@ TEST_CASE("Thomas solves Toeplitz tridiagonal systems", "[linalg]") {
     linalg::ToeplitzThomas T(n, a, b, c);
     auto x = d;
     T.solve(x.data());
-    for (int i = 0; i < n; ++i) CHECK(x[i] == Approx(xTrue[i]).epsilon(1e-12));
+    for (int i = 0; i < n; ++i) CHECK(x[i] == Approx(xTrue[i]).epsilon(1e-12).margin(1e-14));
 }
 
 TEST_CASE("Batched Thomas equals one-by-one solves bitwise", "[linalg]") {

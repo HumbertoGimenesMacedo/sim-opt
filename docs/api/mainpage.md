@@ -10,7 +10,7 @@ the doctoral thesis TD008/2026 (ITA/UNIFESP) and the article
 This site documents the C++ library. For building, the command line, the results and how to
 cite, see the [repository on GitHub](https://github.com/HumbertoGimenesMacedo/sim-opt).
 
-\image html plume.gif "Finding the sources of a pollution plume: six emission rates recovered from 64 samples to 1e-9, while SimOpt sets the accuracy of every GMRES solve." width=100%
+\image html leaks.gif "Finding two gas leaks in a 3-D wind: rates and positions recovered from 120 sensors, while SimOpt sets the accuracy of every GMRES solve." width=100%
 
 ## Solve your own problem
 
@@ -36,8 +36,10 @@ auto taylor = simopt::taylorTest(MyProblem{...}, z);      // remainder of order 
 auto result = simopt::minimize(MyProblem{...}, z0);       // IBFGS + ARTEA by default
 ```
 
-The [gallery](#gallery) has six more problems written this way (a beam, a heat source, a plume,
-a conductivity, a reaction rate and the thesis ODE made identifiable), with their solvers,
+From Python it is the same class with the same members: see the [Python guide](#python).
+
+The [gallery](#gallery) has seven more problems written this way (a beam, a heat source, a plume, a
+conductivity, a reaction rate, the thesis ODE made identifiable and two leaks in a 3-D wind), with their solvers,
 adjoints and videos.
 
 ## The idea in three steps

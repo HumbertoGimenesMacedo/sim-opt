@@ -11,6 +11,9 @@ requires-python = ">=3.9"
 license = { text = "MIT" }
 dependencies = ["numpy>=1.22", "pandas>=1.4", "matplotlib>=3.6"]
 
+[project.optional-dependencies]
+volume = ["numba>=0.59"]  # the renderer of 3-D states
+
 [project.scripts]
 simopt-analysis = "simopt_analysis.__main__:main"
 

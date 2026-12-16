@@ -6,3 +6,4 @@
 | thermal conductivity of a bar (`conductivity`) | certified | converged | 32,637 | 1.35 | 1,143,273 | 1.6e-07 |
 | absorption coefficient of a reactive medium (`reaction`) | certified | converged | 14,994 | 0.95 | 266,782 | 7.1e-08 |
 | the ODE of the thesis, identifiable: three experiments (`ode_experiments`) | certified | converged | 23,058 | 2.75 | 3,981,798 | 6.2e-07 |
+| finding two leaks in a 3-D wind field (`leaks`) | certified | converged | 1,333 | 358.94 | 68,553 | 6.6e-07 |

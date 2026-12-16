@@ -88,3 +88,62 @@ TEST_CASE("gallery: ode with three experiments", "[gallery]") {
     const OdeExperiments p(o);
     checkProblem(p, o.zTrue, Vec(o.zTrue.size(), 0.0), Vec{-1.0, -2.0, 1.0, 1.0, 1.0}, 1e-6);
 }
+
+// The 3-D problem: no matrix and no factorization. On a coarse grid the 8 unknowns (rates and
+// positions of two leaks) are recovered from a start near the middle of the box.
+TEST_CASE("gallery: two leaks in a 3-D wind", "[gallery]") {
+    Leaks::Options o;
+    o.N = 16;
+    const Leaks p(o);
+    const Vec z0 = {-0.5, 2.6, 4.5, 5.0, -0.5, 2.6, 5.5, 5.0};
+    CHECK(taylorTest(p, z0).passed);
+    checkProblem(p, o.zTrue, z0, {0.0, 2.0, 4.0, 3.5, -0.2, 2.8, 6.0, 5.5}, 1e-6, 1e-15);
+}
+
+TEST_CASE("leaks: the reversed wind is the transpose, the wind is divergence-free", "[gallery][theory]") {
+    const Wind3 A(24, 12, 0.004, 0.6, 0.45, 0.12);
+    const std::size_t n = A.cells();
+    Vec x(n), y(n), Ax(n), Aty(n);
+    for (std::size_t k = 0; k < n; ++k) {
+        x[k] = std::sin(1.0 + 0.37 * static_cast<double>(k));
+        y[k] = std::cos(0.2 + 0.53 * static_cast<double>(k));
+    }
+    A.apply<false>(x.data(), Ax.data());
+    A.apply<true>(y.data(), Aty.data());
+    CHECK(std::abs(dot(Ax, y) - dot(x, Aty)) < 1e-12 * norm2(Ax) * norm2(y));
+    // A 1 is the balance of a uniform gas: zero, except for the clean air entering at the inlet
+    const Vec one(n, 1.0);
+    A.apply<false>(one.data(), Ax.data());
+    for (std::size_t k = 0; k < n; ++k) {
+        if (k < static_cast<std::size_t>(A.n()) * A.n())
+            CHECK(Ax[k] > 0.0);
+        else
+            CHECK(std::abs(Ax[k]) < 1e-15);
+    }
+}
+
+TEST_CASE("leaks: the error constants bound the gradient error, without a factorization", "[gallery][theory]") {
+    Leaks::Options o;
+    o.N = 12;
+    const Leaks p(o);
+    const Vec z = {0.1, 1.8, 3.6, 3.4, -0.1, 2.9, 6.4, 5.6};
+    const auto c = p.errorConstants(z);
+    REQUIRE(c.has_value());
+    Leaks::State ref = p.makeState(), s = p.makeState();
+    p.solveState(z, {1e-15, 100000}, ref);
+    p.solveAdjoint(z, {1e-14, 100000}, ref);
+    Vec g0, g;
+    p.gradient(z, ref, g0);
+    double tightest = 1e300;
+    for (double tR : {1e-2, 1e-4, 1e-6, 1e-8})
+        for (double tP : {1e-1, 1e-3, 1e-5, 1e-7}) {
+            s = p.makeState();
+            const SolveReport R = p.solveState(z, {tR, 100000}, s), r = p.solveAdjoint(z, {tP, 100000}, s);
+            p.gradient(z, s, g);
+            const double err = norm2(g - g0), bound = c->state * R.residual + c->adjoint * r.residual;
+            INFO("tolerances " << tR << ", " << tP << ": error " << err << ", bound " << bound);
+            CHECK(err <= bound * (1 + 1e-9));
+            tightest = std::min(tightest, bound / err);
+        }
+    CHECK(tightest < 1e3);  // a bound, but not a useless one
+}

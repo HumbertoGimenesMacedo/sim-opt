@@ -58,7 +58,7 @@ def banner():
                  color=c["ink"], va="top")
         fig.text(0.032, 0.32, "with gradients that are never exact, and provably good enough.", fontsize=21,
                  color=c["ink"], va="top")
-        fig.text(0.032, 0.14, r"ARTEA oracle $\cdot$ certified tolerances $\cdot$ IGDM-D descent $\cdot$ C++23",
+        fig.text(0.032, 0.14, r"ARTEA oracle $\cdot$ certified tolerances $\cdot$ IGDM-D descent $\cdot$ Python and C++",
                  fontsize=15.5, color=c["muted"], va="top")
         ax = fig.add_axes([0.625, 0.08, 0.35, 0.84])
         ax.set_axis_off()

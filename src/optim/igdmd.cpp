@@ -44,7 +44,7 @@ using instrument::StopReason;
 
 Igdmd::Igdmd(oracle::GradientOracle& oracle, std::unique_ptr<H8Safeguard> direction, StepRule step, StoppingRule stop,
              const instrument::EventBus* bus)
-    : oracle_(oracle), dir_(std::move(direction)), step_(std::move(step)), stop_(stop), bus_(bus) {
+    : oracle_(oracle), dir_(std::move(direction)), step_(std::move(step)), stop_(std::move(stop)), bus_(bus) {
     require(dir_ != nullptr, "igdmd: direction rule required");
     require(step_.kind == StepRule::Kind::Theory || step_.t > 0, "igdmd: step size must be > 0");
     require(step_.kind != StepRule::Kind::Theory || (step_.theta > 0 && step_.factor > 0),
@@ -75,6 +75,7 @@ RunSummary Igdmd::run(const Vec& z0) {
     Vec z = z0, zOld, gOld, s, sStep(z0.size()), y(z0.size());
     oracle::OracleResult o;  // reused: its gradient buffer is not reallocated each iteration
     double gPrev = oracle::kNaN, g0 = oracle::kNaN;
+    double polled = 0.0;  // when stop_.interrupt was last called
     RunSummary sum;
     step_.update(0, z0);
     sum.stepInitial = step_(0);
@@ -109,6 +110,10 @@ RunSummary Igdmd::run(const Vec& z0) {
         const double g = o.gradNorm;
         if (k == 0) g0 = g;
         const double elapsed = sw.seconds();
+        if (stop_.interrupt && elapsed - polled >= StoppingRule::kInterruptSeconds) {
+            polled = elapsed;
+            stop_.interrupt();
+        }
 
         // ---- stopping rules ----
         bool stop = true;

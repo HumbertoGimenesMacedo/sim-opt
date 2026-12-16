@@ -193,13 +193,33 @@ def cost_breakdown(runs, width="single", min_share=0.005):
     return fig
 
 
+def _volume_solution(run, f, width):
+    """A 3-D state seen from above and from the side: the largest value along the line of sight."""
+    shape = [int(n) for n in run.description["field_shape"]]
+    u, m = f.values.reshape(shape), run.measurements
+    L = shape[0] / shape[2]
+    fig, axes = style.figure(width, aspect=1.12, nrows=2, sharex=True)
+    for ax, axis, y, lab in ((axes[0], 2, "y", "$y$"), (axes[1], 1, "z", "height")):
+        im = ax.imshow(u.max(axis=axis).T, origin="lower", extent=(0, L, 0, 1), cmap="cividis", rasterized=True)
+        ax.plot(m["x"], m[y], linestyle="none", marker="o", markersize=1.6, color=style.PALETTE[1], clip_on=False)
+        ax.set_ylabel(lab)
+        ax.grid(False)
+    axes[1].set_xlabel("$x$ (along the wind)")
+    cb = fig.colorbar(im, ax=axes, shrink=0.8, pad=0.02)
+    cb.set_label(r"largest $u(\cdot\,; \mathbf{z}^*)$ along the view")
+    cb.outline.set_linewidth(0.4)
+    return fig
+
+
 def solution(run, width="single"):
     """Final state with the measurements: a curve with the measured values for 1-D problems; for
-    2-D problems a map with the measured sensor patches outlined."""
+    2-D problems a map with the measured sensor patches outlined; for 3-D ones two projections."""
     f = run.fields.get("u")
     m = run.measurements
     if f is None:
         raise ValueError(f"{run.path}: no field_u.csv (output.fields was false)")
+    if run.description.get("field_layout") == "volume":
+        return _volume_solution(run, f, width)
     if not f.is_2d:
         fig, ax = style.figure(width)
         ax.plot(f.x, f.values, color=style.PALETTE[0], label=r"optimized state $u(x; \mathbf{z}^*)$")

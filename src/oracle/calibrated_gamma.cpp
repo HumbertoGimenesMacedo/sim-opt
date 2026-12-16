@@ -27,7 +27,9 @@ void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
     r0.resetState = true;
     r0.skipAdjoint = true;
     const GradientSample s0 = probe.sample(req.z, r0);
-    const double R0 = s0.stateInitialResidual;
+    // a solver that does not report its initial residual was stopped before its first iteration by
+    // the tolerance above, so its final residual is the initial one
+    const double R0 = std::isfinite(s0.stateInitialResidual) ? s0.stateInitialResidual : s0.stateResidual;
     const double tauLooseR = std::pow(R0, 1.0 - o_.looseFactor) * std::pow(fR, o_.looseFactor);
 
     // 2) loose state (continued from the cold start), tight cold adjoint
@@ -36,7 +38,15 @@ void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
     r1.tauPsi = tight * fP;
     r1.resetAdjoint = true;
     const GradientSample sR = probe.sample(req.z, r1);
-    const double r0Psi = sR.adjointInitialResidual;
+    double r0Psi = sR.adjointInitialResidual;
+    if (!std::isfinite(r0Psi)) {  // not reported: a cold adjoint with zero iterations, as for the state
+        ProbeRequest ra = r1;
+        ra.tauPsi = 1e300;
+        r0Psi = probe.sample(req.z, ra).adjointResidual;
+        ra.tauPsi = r1.tauPsi;
+        ra.resetAdjoint = false;
+        probe.sample(req.z, ra);  // back to the tight adjoint
+    }
 
     // 3) tight state (continued), tight adjoint (continued): reference gradient g*
     ProbeRequest r2;
@@ -64,7 +74,8 @@ void CalibratedGamma::runProbe(const OracleRequest& req, ProbeContext& probe) {
     const double decR = decades(R0, sStar.stateResidual);
     const double secP = sR.adjointSeconds + sP.adjointSeconds;
     const double decP = decades(std::max(r0Psi, fP), sR.adjointResidual) +
-        decades(std::max(sP.adjointInitialResidual, fP), sP.adjointResidual);
+        decades(std::max(std::isfinite(sP.adjointInitialResidual) ? sP.adjointInitialResidual : r0Psi, fP),
+                sP.adjointResidual);
     const double aR = secR / decR, aP = secP / decP;
     // exponential average across probes (timings of tiny solves are noisy)
     secPerDecR_ = probes_ == 0 ? aR : 0.5 * (secPerDecR_ + aR);

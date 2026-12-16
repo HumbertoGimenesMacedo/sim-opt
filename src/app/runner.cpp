@@ -142,11 +142,12 @@ void writeIterations(const fs::path& file, const std::vector<IterationRow>& rows
 }
 
 void writeMeasurements(const fs::path& file, const problems::Measurements& m) {
-    std::string t = m.y.empty() ? "index,x,target\n" : "index,x,y,target\n";
+    std::string t = m.y.empty() ? "index,x,target\n" : m.z.empty() ? "index,x,y,target\n" : "index,x,y,z,target\n";
     auto o = std::back_inserter(t);
     for (std::size_t i = 0; i < m.index.size(); ++i) {
         std::format_to(o, "{},{:.17g},", m.index[i], m.x[i]);
         if (!m.y.empty()) std::format_to(o, "{:.17g},", m.y[i]);
+        if (!m.z.empty()) std::format_to(o, "{:.17g},", m.z[i]);
         std::format_to(o, "{:.17g}\n", m.target[i]);
     }
     writeFile(file, t);
@@ -187,18 +188,20 @@ void writeField(const fs::path& file, const problems::Field& fld) {
 
 }  // namespace
 
-RunOutput runExperiment(const json& resolved, bool verbose) {
+RunOutput runExperiment(const json& resolved, bool verbose, std::function<void()> interrupt) {
     clock::calibrate();  // before anything is timed
     const json& out = resolved.at("output");
     long every = 0;
     if (out.contains("every") && out["every"].is_number()) every = out["every"].get<long>();
     const bool recordIters = out.value("iterations", true);
-    Experiment e = build(resolved);
+    Experiment e = build(resolved, std::move(interrupt));
     json discrepancy;
     Vec start = e.z0;
     if (e.alphaByDiscrepancy) {  // Morozov: the largest alpha of the sequence that fits the data to tau delta
         const DiscrepancyOptions d = discrepancyFromJson(e.config, e.z0, e.noise.delta);
-        const DiscrepancyResult dr = discrepancyPrinciple(e.data, e.z0, d, optionsFromJson(e.config));
+        Options options = optionsFromJson(e.config);
+        options.stop.interrupt = e.interrupt;
+        const DiscrepancyResult dr = discrepancyPrinciple(e.data, e.z0, d, options);
         json path = json::array();
         for (const auto& st : dr.path) {
             const auto& sm = st.result.summary;

@@ -2,24 +2,24 @@
 
 [TOC]
 
-Six stationary inverse problems beyond the two of the thesis (one of them the thesis ODE made
+Seven stationary inverse problems beyond the two of the thesis (one of them the thesis ODE made
 identifiable), each a plain type satisfying
 simopt::ReducedProblem (`examples/gallery`, header-only), with its own solver, adjoint and
 data generated from known parameters \f$\mathbf{z}_{\mathrm{true}}\f$. The command-line program
 knows them as problem types:
 
 ```sh
-simopt problems                                   # ode, laplace, beam, heat_source, plume, conductivity, reaction, ode_experiments
+simopt problems                                   # ode, laplace, beam, heat_source, plume, conductivity, reaction, ode_experiments, leaks
 simopt run configs/gallery/beam.json
 simopt run - --set problem.type=plume --set problem.N=63
 ```
 
 All state equations are **linear in the state** \f$\mathbf{u}\f$, the setting of the thesis: the
-design enters the right-hand side (beam, heat source, plume) or the operator (conductivity,
+design enters the right-hand side (beam, heat source, plume, leaks) or the operator (conductivity,
 reaction) or both (the ODE), never as a nonlinearity in \f$\mathbf{u}\f$. Every misfit is
 \f$\widetilde{F}(\mathbf{z}) = F(\mathbf{z}, \mathbf{u}(\mathbf{z})) = \sum_s \big((u(x_s; \mathbf{z}) - d_s)/d_{\max}\big)^2\f$ over the sensors. Every problem provides exact or rigorous error constants and uses the certified
-\f$\gamma\f$ (H.12 at every iteration), and a direct solver (`solveExact`) for exact reference
-gradients: the H.12 checks of the tests compare with the gradient from a factorization, not from
+\f$\gamma\f$ (H.12 at every iteration). All but the 3-D one have a direct solver (`solveExact`) for exact
+reference gradients: the H.12 checks of the tests compare with the gradient from a factorization, not from
 tighter iterative solves.
 
 \image html h12_gallery.png "H.12 ratio at every iteration of each gallery run, against the exact gradient of the direct solver: certified gamma never exceeds 1, calibrated gamma does in up to 29 % of the iterations." width=100%
@@ -57,6 +57,7 @@ things decide how close (and how fast):
 | `conductivity` | \f$\log k(x)\f$ on 5 hats | nonlinear | Jacobi-PCG | certified (exact + bound) | \f$8.7\cdot 10^2\f$ | \f$2\cdot 10^{-7}\f$ |
 | `reaction` | \f$\log c(x)\f$ on 7 hats | nonlinear | SOR | certified (exact + bound) | \f$3.9\cdot 10^2\f$ | \f$7\cdot 10^{-8}\f$ |
 | `ode_experiments` | \f$a, b\f$ and a Legendre source, 3 experiments | nonlinear | SOR (thesis Alg. 1) | certified (perturbation bounds) | \f$4.0\cdot 10^2\f$ | \f$6\cdot 10^{-7}\f$ |
+| `leaks` | rates and positions of 2 leaks | nonlinear | GMRES + sweep along the wind, no matrix | certified (bound) | \f$1.0\cdot 10^2\f$ | \f$7\cdot 10^{-7}\f$ |
 
 (condition numbers at \f$\mathbf{z}_{\mathrm{true}}\f$ and errors of IBFGS from the default
 starting point, on the test grids.)
@@ -176,6 +177,42 @@ linear part at every \f$\mathbf{z}\f$; the second-order term uses \f$\|\mathbf{A
 \f$\|\mathbf{D}_1\mathbf{A}(\mathbf{z})^{-1}\|_2\f$ (\f$\mathbf{D}_1 = \partial\mathbf{A}/\partial a\f$, the central difference), computed at an anchor
 from the full inverse and bounded around it by \f$\kappa = 1/(1 - \|\mathbf{A}_c^{-1}\|_2\,\delta)\f$,
 \f$\delta = |\Delta a|/h + |\Delta b| \ge \|\mathbf{A}(\mathbf{z}) - \mathbf{A}_c\|_2\f$.
+
+## Leaks: two sources in a 3-D wind {#leaks}
+
+![IBFGS finding two gas leaks in a 3-D wind](leaks.gif)
+
+\f[
+  -\varepsilon\Delta u(\mathbf{x}; \mathbf{z}) + \mathbf{w}\cdot\nabla u(\mathbf{x}; \mathbf{z}) = \sum_{m=1}^{2} Q_m\,G(\mathbf{x} - \mathbf{p}_m) \text{ in } (0,2)\times(0,1)\times(0,1),
+  \qquad \nabla\cdot\mathbf{w} = 0,
+\f]
+clean air at the inlet, free outflow, no flux through the ground, the lid and the sides. \f$G\f$ is a
+Gaussian of unit mass; \f$\mathbf{z}\f$ holds \f$\log Q_m\f$ and the position \f$\mathbf{p}_m\f$ of each leak, the
+latter in units (0.3 along the wind, 0.1 across) that balance the Hessian. The wind has shear, a
+meander and a vortex along its axis. 40 masts carry 120 sensors.
+
+This is the setting the inexact methods are meant for: \f$2N^3\f$ unknowns, a non-symmetric operator
+that is never assembled, and no factorization, not even for the certificate. Three facts about the
+upwind finite-volume operator \f$\mathbf{A}\f$ replace it:
+
+1. **The adjoint is the wind reversed.** The discrete wind is the curl of a vector potential, so it is
+   divergence-free cell by cell, and \f$\mathbf{A}^{\top}\f$ is the same stencil with
+   \f$-\mathbf{w}\f$. One matrix-free kernel serves both equations; GMRES is preconditioned by a
+   Gauss-Seidel sweep that follows the flow.
+2. **The norms of the inverse come from a comparison principle.** \f$\mathbf{A}\f$ is an M-matrix, so
+   \f$\mathbf{A}^{-1} \ge 0\f$. If \f$\mathbf{A}\mathbf{v} \ge \mathbf{1}\f$ and
+   \f$\mathbf{A}^{\top}\mathbf{w} \ge \mathbf{1}\f$ (checked entry by entry), then
+   \f$\|\mathbf{A}^{-1}\|_\infty \le \max\mathbf{v}\f$, \f$\|\mathbf{A}^{-1}\|_1 \le \max\mathbf{w}\f$, and
+   \f$\|\mathbf{A}^{-1}\|_2 \le \sqrt{\max\mathbf{v}\,\max\mathbf{w}}\f$: rigorous, whatever the error of
+   the solves that gave \f$\mathbf{v}\f$ and \f$\mathbf{w}\f$. With the sensor rows
+   \f$\mathbf{C}\f$ in place of the identity it bounds \f$\|\mathbf{C}\mathbf{A}^{-1}\|_2\f$ as well, and
+   \f$D_\psi = \|\mathbf{A}^{-1}\|_2\,\|\mathbf{b}'(\mathbf{z})\|_2\f$,
+   \f$D_R = \tfrac{2}{d_{\max}^2}\|\mathbf{C}\mathbf{A}^{-1}\|_2^2\,\|\mathbf{b}'(\mathbf{z})\|_2\f$.
+3. **\f$\|\mathbf{b}'(\mathbf{z})\|_2\f$ costs nothing.** The Gaussians are separable, so its
+   \f$8\times 8\f$ Gram matrix is made of products of one-dimensional sums.
+
+How it compares with a direct solver is study E13 in
+[RESULTS.md](https://github.com/HumbertoGimenesMacedo/sim-opt/blob/main/docs/RESULTS.md#a-3-d-problem).
 
 ## Reproduce
 

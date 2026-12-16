@@ -3,6 +3,7 @@
     python -m unittest discover -s python/tests      (or: pytest python/tests)"""
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 import tempfile
@@ -117,6 +118,43 @@ class Interpolation(unittest.TestCase):
         self.assertEqual(animate._sci(9.996e-7), r"1.00\times 10^{-6}")
         self.assertEqual(animate._sci(3.78e-1), r"3.78\times 10^{-1}")
         self.assertEqual(animate._sci(0.0), "0")
+
+
+
+@unittest.skipUnless(importlib.util.find_spec("numba"), "numba not installed (simopt-analysis[volume])")
+class Volume(unittest.TestCase):
+    def setUp(self):
+        from simopt_analysis import volume
+        self.v = volume
+        self.camera = volume.Camera(np.array([1.0, 0.5, 0.5]), azimuth=-110.0, elevation=20.0, distance=4.5)
+        self.lut = np.linspace([0.8, 0.9, 1.0], [0.0, 0.2, 0.6], 16)
+
+    def render(self, u, **kw):
+        return self.v.render(u, (2.0, 1.0, 1.0), self.camera, 160, 100, self.lut, 1.0, **kw)
+
+    def test_empty_box_is_paper_and_ground(self):
+        img = self.render(np.zeros((16, 8, 8)))
+        colours = np.unique(np.round(img.reshape(-1, 3), 3), axis=0)
+        self.assertEqual(len(colours), 2)
+
+    def test_smoke_shows_where_it_is_and_shades_the_ground(self):
+        u = np.zeros((16, 8, 8))
+        u[4:6, 3:5, 5:7] = 1.0
+        img, empty = self.render(u), self.render(np.zeros_like(u))
+        (x, y, _), = self.camera.project([(0.625, 0.5, 0.75)], 160, 100)[0]
+        self.assertLess(img[int(y), int(x)].mean(), empty[int(y), int(x)].mean() - 0.05)
+        (x, y, _), = self.camera.project([(0.625, 0.5, 0.0)], 160, 100)[0]
+        self.assertLess(img[int(y), int(x)].mean(), empty[int(y), int(x)].mean() - 0.02)
+
+    def test_smoke_veils_only_the_markers_behind_it(self):
+        u = np.ones((16, 8, 8))
+        eye = self.camera.frame()[0]
+        for p, veiled in (((1.0, 1.0, 0.5), True), (tuple(eye + 0.5 * (np.array([1.0, 0.5, 0.5]) - eye)), False)):
+            m = self.v.Markers()
+            m.sphere(p, (1.0, 0.0, 0.0), 6.0)
+            (x, y, _), = self.camera.project([p], 160, 100)[0]
+            red = self.render(u, markers=m)[int(y), int(x)]
+            self.assertEqual(bool(red[0] - red[2] < 0.7), veiled, p)
 
 
 if __name__ == "__main__":

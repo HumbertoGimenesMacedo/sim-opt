@@ -8,6 +8,9 @@ Reads SimOpt run directories (`run.json`, `iterations.csv`, `measurements.csv`, 
   Computer Modern. `SIMOPT_TEX=0` selects mathtext on purpose.
 * Vector PDF with embedded fonts plus 600 dpi PNG; Okabe-Ito colours with redundant markers and
   dashes (safe for colour-vision deficiency and greyscale print).
+* 3-D states are volume-rendered (`pip install -e "python[volume]"`, which adds numba): the gas and
+  its shadow, the sensors, the parameters on their way to the solution. `animate(..., stills=[0, 0.5,
+  1])` writes a few frames for a quick look.
 * Animations of a run written with `output.snapshots > 0`: 1080p MP4 and a size-budgeted GIF
   (needs `ffmpeg`).
 
