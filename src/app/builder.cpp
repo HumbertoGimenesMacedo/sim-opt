@@ -325,7 +325,9 @@ void finishBuild(Experiment& e, double alpha) {
     } else {
         e.problem = e.data;
     }
-    e.minimizer = std::make_unique<Minimizer>(e.problem, optionsFromJson(e.config));
+    Options options = optionsFromJson(e.config);
+    options.stop.interrupt = e.interrupt;
+    e.minimizer = std::make_unique<Minimizer>(e.problem, std::move(options));
     e.alphaByDiscrepancy = false;
     // resolved values written back, so that a run's own configuration can be re-run
     const optim::StepRule& step = e.minimizer->step();
@@ -339,8 +341,9 @@ void finishBuild(Experiment& e, double alpha) {
     }
 }
 
-Experiment build(const json& c) {
+Experiment build(const json& c, std::function<void()> interrupt) {
     Experiment e;
+    e.interrupt = std::move(interrupt);
     e.config = c;
     const auto prob = buildProblem(c.at("problem"));
     e.z0 = get<Vec>(c, "z0");

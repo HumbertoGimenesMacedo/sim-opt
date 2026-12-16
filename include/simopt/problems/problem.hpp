@@ -42,6 +42,7 @@ struct Measurements {
     std::vector<int> index;   ///< linear index into the state vector
     std::vector<double> x, y; ///< physical coordinates (y empty in 1-D)
     Vec target;               ///< u*_i
+    std::vector<double> z;    ///< third coordinate (3-D problems only)
 };
 
 /// Constants of the gradient-error bound of Sec. 4.1,

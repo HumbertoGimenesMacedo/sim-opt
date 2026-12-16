@@ -36,11 +36,18 @@ set_target_properties(_simopt PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${SIMOPT_PYTHO
                                          RUNTIME_OUTPUT_DIRECTORY ${SIMOPT_PYTHON_DIR})
 add_custom_command(TARGET _simopt POST_BUILD
                    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_SOURCE_DIR}/python/simopt/__init__.py
-                           ${SIMOPT_PYTHON_DIR}/__init__.py)
+                           ${SIMOPT_PYTHON_DIR}/__init__.py
+                   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_SOURCE_DIR}/python/simopt/py.typed
+                           ${SIMOPT_PYTHON_DIR}/py.typed)
+
+# Type stubs (_simopt.pyi): completion and signatures in editors
+nanobind_add_stub(_simopt_stub MODULE _simopt OUTPUT ${SIMOPT_PYTHON_DIR}/_simopt.pyi
+                  PYTHON_PATH ${SIMOPT_PYTHON_DIR} DEPENDS _simopt)
 
 # pip install . (scikit-build-core): the module goes next to the package's Python files
 if(SKBUILD)
   install(TARGETS _simopt LIBRARY DESTINATION simopt)
+  install(FILES ${SIMOPT_PYTHON_DIR}/_simopt.pyi DESTINATION simopt)
 endif()
 
 if(SIMOPT_BUILD_TESTS)

@@ -10,11 +10,13 @@ Built-in problems (the thesis problems and the gallery)::
     r = simopt.minimize(p, simopt.default_z0("conductivity"))
     print(r.stop, r.iterations, r.z)
 
-Options mirror simopt::Options::
+Without options, a built-in problem runs with its recommended ones (recommended_options(name), the
+values `simopt run` uses) and a problem of your own with Options(). Options mirror simopt::Options::
 
-    opt = simopt.Options.igd()                     # or Options() (IBFGS), Options.gd()
-    opt.stop.grad_tol = 1e-8
+    opt = simopt.Options("igd", grad_tol=1e-8)     # or "ibfgs" (the default), "gd"
     opt.oracle.gamma.kind = simopt.GammaKind.Certified
+    opt.direction.custom = lambda k, z, g: -g / L  # any direction; H.8 is enforced on it
+    r = simopt.minimize(p, z0, opt, history=True)  # r.history["grad_norm"], ...
 
 A problem written in Python is any object with these methods (see PythonProblem)::
 
@@ -28,6 +30,9 @@ A problem written in Python is any object with these methods (see PythonProblem)
 Command-line configurations run as `simopt run` does: simopt.run({"problem": {"type": "beam"}}).
 """
 from __future__ import annotations
+
+import copyreg as _copyreg
+import enum as _enum
 
 from ._simopt import (  # noqa: F401
     __version__,
@@ -44,7 +49,9 @@ from ._simopt import (  # noqa: F401
     GammaKind,
     GammaOptions,
     GradientCheck,
+    H8Length,
     H8Params,
+    H8Test,
     InitialScaling,
     Iterate,
     NoisyData,
@@ -72,6 +79,7 @@ from ._simopt import (  # noqa: F401
     problem,
     problem_defaults,
     problem_types,
+    recommended_options,
     reference_gradient,
     resolve,
     run,
@@ -79,6 +87,105 @@ from ._simopt import (  # noqa: F401
     tikhonov,
     wrap,
 )
+
+
+__all__ = [
+    "__version__",
+    "add_noise",
+    "admissible_step",
+    "ArteaParams",
+    "BfgsOptions",
+    "CalibratedGammaOptions",
+    "CertifiedGammaOptions",
+    "check_gradient",
+    "CurvatureEstimate",
+    "CurvaturePolicy",
+    "data_residual",
+    "default_z0",
+    "DirectionKind",
+    "DirectionOptions",
+    "discrepancy_principle",
+    "DiscrepancyResult",
+    "DiscrepancyStep",
+    "estimate_curvature",
+    "GammaKind",
+    "GammaOptions",
+    "GradientCheck",
+    "H8Length",
+    "H8Params",
+    "H8Test",
+    "InitialScaling",
+    "Iterate",
+    "minimize",
+    "NoisyData",
+    "Options",
+    "OracleKind",
+    "OracleOptions",
+    "Problem",
+    "problem",
+    "problem_defaults",
+    "problem_types",
+    "PythonProblem",
+    "recommended_options",
+    "reference_gradient",
+    "ReferenceGradient",
+    "resolve",
+    "Result",
+    "run",
+    "SolveReport",
+    "SolveStatus",
+    "StepBound",
+    "StepKind",
+    "StepOptions",
+    "StoppingRule",
+    "taylor_test",
+    "TaylorTest",
+    "tikhonov",
+    "wrap",
+]
+
+
+# ---- the option classes: readable, comparable and picklable (they are plain settings) ----
+_OPTION_TYPES = (ArteaParams, BfgsOptions, CalibratedGammaOptions, CertifiedGammaOptions, DirectionOptions,
+                 GammaOptions, H8Params, OracleOptions, Options, StepOptions, StoppingRule)
+
+
+def _fields(cls):
+    return [n for n, v in vars(cls).items() if isinstance(v, property)]
+
+
+def _state(o):
+    """The settings of an option object, with `kind` last: setting a custom rule changes it."""
+    return {n: getattr(o, n) for n in sorted(_fields(type(o)), key=lambda n: (n == "kind", n))}
+
+
+def _restore(cls, state):
+    o = cls()
+    for name, value in state.items():
+        if value is not None:
+            setattr(o, name, value)
+    return o
+
+
+def _repr(o, default=None):
+    """Only what differs from the defaults, so that a printed Options is short."""
+    default = type(o)() if default is None else default
+    parts = []
+    for name in _fields(type(o)):
+        value, base = getattr(o, name), getattr(default, name)
+        if isinstance(value, _OPTION_TYPES):
+            text = _repr(value, base)
+            if base is None or not text.endswith("()"):
+                parts.append(f"{name}={text}")
+        elif not (value == base or value != value and base != base):  # NaN: "automatic"
+            parts.append(f"{name}={value.name if isinstance(value, _enum.Enum) else repr(value)}")
+    return f"{type(o).__name__}({', '.join(parts)})"
+
+
+for _cls in _OPTION_TYPES:
+    _copyreg.pickle(_cls, lambda o: (_restore, (type(o), _state(o))))
+    _cls.__repr__ = lambda o: _repr(o)
+del _cls
 
 
 class PythonProblem:

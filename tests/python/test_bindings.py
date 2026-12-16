@@ -4,7 +4,14 @@
 """
 from __future__ import annotations
 
+import copy
+import os
+import pickle
+import signal
 import sys
+import threading
+import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +23,11 @@ from heat_source_rod import HeatSourceRod  # noqa: E402
 
 
 def raises(exc, f, *args, **kwargs):
+    """Calls f, which must raise exc; returns the message."""
     try:
         f(*args, **kwargs)
-    except exc:
-        return
+    except exc as e:
+        return str(e)
     raise AssertionError(f"{exc.__name__} not raised")
 
 
@@ -28,7 +36,8 @@ def raises(exc, f, *args, **kwargs):
 def test_problem_types():
     names = simopt.problem_types()
     assert len(names) == len(set(names))
-    for n in ("ode", "laplace", "beam", "heat_source", "plume", "conductivity", "reaction", "ode_experiments"):
+    for n in ("ode", "laplace", "beam", "heat_source", "plume", "conductivity", "reaction", "ode_experiments",
+              "leaks"):
         assert n in names
     assert simopt.__version__.count(".") == 2
 
@@ -177,6 +186,162 @@ def test_noise_tikhonov_discrepancy():
     d = simopt.discrepancy_principle(prob, z0, noise.delta)
     assert d.found and d.path[d.chosen].residual <= 1.1 * noise.delta
     assert d.alpha == d.path[d.chosen].alpha and d.z.shape == (5,)
+
+
+# ---- options: recommended values, shortcuts, printing, copies ----
+
+def test_recommended_options_are_those_of_run():
+    cfg = {"problem": {"type": "laplace"}, "output": {"iterations": False, "fields": False}}
+    rec = simopt.run(cfg)["summary"]
+    p, z0 = simopt.problem("laplace"), simopt.default_z0("laplace")
+    for r in (simopt.minimize(p, z0), simopt.minimize(p, z0, simopt.recommended_options("laplace"))):
+        assert r.converged and r.iterations == rec["iterations"]
+        assert np.array_equal(r.z, rec["z"])                        # the same path, bit for bit
+    raises(ValueError, simopt.recommended_options, "no_such_problem")
+    raises(ValueError, simopt.recommended_options, "laplace", "newton")
+    # a Python problem that happens to be called "laplace" keeps the library defaults
+    class Named(HeatSourceRod):
+        def name(self):
+            return "laplace"
+    assert simopt.minimize(Named(), np.zeros(5)).iterations == simopt.minimize(HeatSourceRod(), np.zeros(5)).iterations
+
+
+def test_options_shortcuts_repr_copy_pickle():
+    o = simopt.Options("igd", grad_tol=1e-8, max_iters=7, max_seconds=3.0)
+    assert o.direction.kind == simopt.DirectionKind.SteepestDescent
+    assert (o.stop.grad_tol, o.stop.max_iters, o.stop.max_seconds) == (1e-8, 7, 3.0)
+    raises(ValueError, simopt.Options, "newton")
+    assert repr(simopt.Options()) == "Options()" and "grad_tol=1e-08" in repr(o)
+    o.direction.h8 = simopt.H8Params(0.5, 1.0)
+    o.direction.h8.length = simopt.H8Length.Normalize
+    for c in (o.copy(), copy.copy(o), copy.deepcopy(o), pickle.loads(pickle.dumps(o))):
+        assert repr(c) == repr(o)
+        c.stop.grad_tol = 1.0
+        assert o.stop.grad_tol == 1e-8                              # independent
+
+
+def test_result_repr_history_pickle():
+    p, z0 = simopt.problem("conductivity"), simopt.default_z0("conductivity")
+    plain = simopt.minimize(p, z0)
+    assert plain.history is None
+    r = simopt.minimize(p, z0, history=True)
+    assert np.array_equal(r.z, plain.z) and r.iterations == plain.iterations
+    h = r.history
+    assert h["k"][0] == 0 and h["k"][-1] == r.iterations - 1 and h["grad_norm"][-1] == r.grad_norm
+    assert len({len(v) for v in h.values()}) == 1 and np.all(np.diff(h["k"]) > 0)
+    assert "objective=0.000000" not in repr(r) and "e-" in repr(r)
+    q = pickle.loads(pickle.dumps(r))
+    assert repr(q) == repr(r) and np.array_equal(q.z, r.z) and q.gamma == r.gamma
+    assert all(np.array_equal(q.history[k], h[k]) for k in h)
+
+
+# ---- parts of the method written in Python ----
+
+def test_custom_direction():
+    p, z0 = simopt.problem("conductivity"), simopt.default_z0("conductivity")
+    igd = simopt.recommended_options("conductivity", "igd")
+    ref = simopt.minimize(p, z0, igd)
+    o = igd.copy()
+    o.direction.custom = lambda k, z, g: -g
+    assert o.direction.kind == simopt.DirectionKind.Custom and o.direction.custom is not None
+    o.direction.h8 = simopt.H8Params(1.0, 1.0)
+    r = simopt.minimize(p, z0, o)
+    assert "python:" in r.direction
+    assert r.converged and np.allclose(r.z, ref.z, atol=1e-5)
+
+    class Bfgs:
+        """The inverse BFGS update, in NumPy."""
+        def reset(self, n):
+            self.H, self.pairs = np.eye(n), 0
+
+        def observe(self, s, y):
+            sy = s @ y
+            if sy > 1e-8 * np.linalg.norm(s) * np.linalg.norm(y):
+                V = np.eye(len(s)) - np.outer(s, y) / sy
+                self.H = V @ self.H @ V.T + np.outer(s, s) / sy
+                self.pairs += 1
+
+        def propose(self, k, z, g):
+            return -self.H @ g
+
+    rule = Bfgs()
+    o = simopt.Options()
+    o.direction.custom = rule
+    r = simopt.minimize(p, z0, o)
+    assert r.converged and rule.pairs > 10
+    assert np.allclose(r.z, simopt.minimize(p, z0).z, atol=1e-4)
+
+    o.direction.custom = lambda k, z, g: g                          # uphill: H.8 replaces it by -g
+    o.stop.max_iters = 50
+    r = simopt.minimize(p, z0, o)
+    assert r.fallbacks == 49 and r.stop == "max_iterations"
+    o.direction.custom = lambda k, z, g: g[:2]
+    assert "5 entries" in raises(ValueError, simopt.minimize, p, z0, o)
+    raises(TypeError, setattr, o.direction, "custom", 3)
+
+
+def test_custom_gamma_and_lipschitz():
+    p, z0 = simopt.problem("conductivity"), simopt.default_z0("conductivity")
+    o = simopt.Options()
+    o.oracle.gamma.custom = lambda k, g_prev, zeta: (1e-3, 1e-3)
+    o.step.zeta = 0.1
+    calls = []
+
+    def lipschitz(z):
+        calls.append(z)
+        return 9.0
+    o.step.lipschitz_at = lipschitz
+    r = simopt.minimize(p, z0, o)
+    assert r.converged and r.gamma.startswith("python:") and r.lipschitz_initial == 9.0 and calls
+    o.oracle.gamma.custom = lambda k, g_prev, zeta: (1e-3, -1.0)
+    raises(ValueError, simopt.minimize, p, z0, o)
+
+
+# ---- messages, warnings, Ctrl-C ----
+
+def test_messages():
+    class NoReturn(HeatSourceRod):
+        def solve_state(self, z, tol, s):
+            super().solve_state(z, tol, s)
+    msg = raises(TypeError, simopt.minimize, NoReturn(), np.zeros(5))
+    assert "solve_state()" in msg and "missing return" in msg
+
+    class NoObjective(HeatSourceRod):
+        def objective(self, z, s):
+            return "0"
+    assert "objective()" in raises(TypeError, simopt.minimize, NoObjective(), np.zeros(5))
+
+    class WrongKey(HeatSourceRod):
+        def error_constants(self, z):
+            return {"state": 1.0, "adjoint": 1.0, "dependsOnZ": False}
+    assert "dependsOnZ" in raises(KeyError, simopt.minimize, WrongKey(), np.zeros(5))
+    assert "not finite" in raises(ValueError, simopt.minimize, HeatSourceRod(), [np.nan] * 5)
+    assert "order=2" in repr(simopt.taylor_test(HeatSourceRod(), np.zeros(5)))
+
+
+def test_warnings_are_python_warnings():
+    o = simopt.Options("igd", max_iters=20)
+    o.step.kind, o.step.t, o.step.check_admissible = simopt.StepKind.Constant, 5.0, True
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r = simopt.minimize(simopt.problem("conductivity"), [0.0] * 5, o)
+    assert r.warnings and any("H.13" in str(x.message) for x in w)
+
+
+def test_ctrl_c():
+    if os.name == "nt":  # no way to send SIGINT to this process alone
+        return
+    p, z0 = simopt.problem("heat_source"), simopt.default_z0("heat_source")
+    o = simopt.Options(grad_tol=1e-30)                              # never converges
+    runs = (lambda: simopt.minimize(p, z0, o),
+            lambda: simopt.run({"problem": {"type": "heat_source"}, "stop": {"grad_tol": 1e-30}}),
+            lambda: simopt.discrepancy_principle(p, z0, 1e-9, options=o))
+    for f in runs:
+        timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGINT))
+        timer.start()
+        t = time.perf_counter()
+        raises(KeyboardInterrupt, f)
+        assert time.perf_counter() - t < 5.0
 
 
 # ---- the configuration layer ----

@@ -67,6 +67,11 @@ struct StoppingRule {
     /// P u the model at the measurements (Problem::predictions) and discrepancy = tau delta for a
     /// noise of norm delta, tau > 1. u(z_k) is the state of the oracle call at z_k. 0: off.
     double discrepancy = 0.0;
+    /// Called during a run at most every kInterruptSeconds; it abandons the run by throwing (the
+    /// Python module checks for Ctrl-C here). It travels with the options, so the runs inside
+    /// discrepancyPrinciple() can be interrupted too. It never changes the iterates.
+    std::function<void()> interrupt;
+    static constexpr double kInterruptSeconds = 0.1;
 };
 
 class Igdmd {
