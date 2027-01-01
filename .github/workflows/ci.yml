@@ -108,7 +108,7 @@ jobs:
             echo "::error::not formatted: run clang-format 19.1.7 -i on the files above, or apply the clang-format-patch artifact (git apply)"
             exit 1
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: clang-format-patch
@@ -152,7 +152,7 @@ jobs:
           mkdir -p coverage
           gcovr --gcov-executable gcov-14 -r . --filter 'src/' --filter 'include/' --filter 'examples/gallery/'                 --exclude-unreachable-branches --exclude-throw-branches                 --html-details coverage/index.html --xml coverage/coverage.xml --txt coverage/summary.txt --print-summary                 build | tee coverage/totals.txt
           { echo '### Coverage'; echo '```'; tail -n 4 coverage/totals.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage/
